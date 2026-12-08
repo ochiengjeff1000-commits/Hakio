@@ -14,7 +14,9 @@ export class ApiError extends Error {
   }
 }
 
-const BASE = "/api/v1";
+export const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+export const API_BASE = `${API_ORIGIN}/api/v1`;
+const BASE = API_BASE;
 let accessToken: string | null = null;
 let refreshing: Promise<AuthPayload | null> | null = null;
 let onSessionLost: (() => void) | null = null;

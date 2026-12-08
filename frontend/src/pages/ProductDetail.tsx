@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { StatusGrid } from "../components/Statuses";
 import { Alert, Button, Card, PageHeader, SelectField, Spinner, StatusBadge, TextField } from "../components/ui";
 import { errMsg, useFetch } from "../hooks/useFetch";
-import { ApiError, api, requestBlob } from "../services/api";
+import { API_BASE, ApiError, api, requestBlob } from "../services/api";
 import type { ProductDetail, TimelineEvent } from "../types";
 import { formatDate } from "../utils/validation";
 
@@ -77,7 +77,7 @@ export default function ProductDetailPage() {
         <Card title="Identifiers" description="Manufacturer identifiers. These can't be edited; contact HAKIO support to correct a mistake.">
           <ul className="text-sm">{p.identifiers.map((i) => <li key={i.kind} className="flex justify-between border-b border-line py-1.5"><span className="text-muted">{i.kind}</span><span className="font-mono">{i.value}</span></li>)}</ul>
           {p.ownership && <p className="mt-3 text-sm">Held by <b>{p.ownership.label}</b> · {p.ownership.status.toLowerCase()} · since {formatDate(p.ownership.since)}</p>}
-          <img src={`/api/v1/passport/${p.hakio_id}/qr.svg`} alt={`QR code for ${p.hakio_id}`} className="mt-3 h-28 w-28" /><p className="text-xs text-muted">Print this QR code and attach it to the device or its box.</p>
+          <img src={`${API_BASE}/passport/${p.hakio_id}/qr.svg`} alt={`QR code for ${p.hakio_id}`} className="mt-3 h-28 w-28" /><p className="text-xs text-muted">Print this QR code and attach it to the device or its box.</p>
         </Card>
         <Actions p={p} reload={reload} />
         <Evidence p={p} reload={reload} />

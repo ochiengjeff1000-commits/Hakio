@@ -5,7 +5,7 @@ import { StatusGrid } from "../components/Statuses";
 import { Alert, Button, Card, Spinner, TextField } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { errMsg, useFetch } from "../hooks/useFetch";
-import { api } from "../services/api";
+import { API_BASE, api } from "../services/api";
 import type { Passport } from "../types";
 import { formatDate } from "../utils/validation";
 import { useI18n, useT } from "../i18n";
@@ -46,7 +46,7 @@ export default function PassportPage() {
       <div className="overflow-hidden rounded-3xl border border-line bg-white shadow-sm">
         <div className="grid md:grid-cols-[1fr_auto] md:items-center">
           <div className="relative min-h-[190px] overflow-hidden bg-navy-900 p-6 text-white sm:p-8"><img src={data.category === "SMARTPHONE" ? "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=1000&q=82" : "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=1000&q=82"} alt={data.category.toLowerCase()} className="absolute inset-0 h-full w-full object-cover opacity-30"/><div className="relative"><p className="text-xs font-extrabold uppercase tracking-[.18em] text-emerald-200">{t("Digital product passport")}</p><h1 className="mt-3 text-3xl font-extrabold text-white">{data.brand} {data.model}</h1><p className="mt-2 inline-flex rounded-lg bg-white/10 px-3 py-1.5 font-mono text-sm text-white">{data.hakio_id}</p></div></div>
-          <div className="flex items-center justify-center gap-4 p-6"><div><p className="text-xs font-bold text-navy-900">Scan passport</p><p className="mt-1 max-w-[120px] text-[11px] leading-5 text-muted">Use this QR code to open the product record.</p></div><img src={`/api/v1/passport/${data.hakio_id}/qr.svg`} alt={`QR code for ${data.hakio_id}`} className="h-24 w-24 rounded-lg border border-line bg-white p-1" /></div>
+          <div className="flex items-center justify-center gap-4 p-6"><div><p className="text-xs font-bold text-navy-900">Scan passport</p><p className="mt-1 max-w-[120px] text-[11px] leading-5 text-muted">Use this QR code to open the product record.</p></div><img src={`${API_BASE}/passport/${data.hakio_id}/qr.svg`} alt={`QR code for ${data.hakio_id}`} className="h-24 w-24 rounded-lg border border-line bg-white p-1" /></div>
         </div>
       </div>
       {data.statuses.security !== "CLEAR" && data.statuses.security !== "RECOVERED" && <Alert kind={data.statuses.security === "THEFT_CONFIRMED" ? "error" : "warning"} title={t("Security notice")}>{data.statuses.security_message}</Alert>}

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { API_BASE } from "../services/api";
 
 export const RTL = new Set(["ar", "fa", "ur", "he"]);
 type Dict = Record<string, string>;
@@ -31,7 +32,7 @@ async function loadBundle(code: string): Promise<{ strings: Dict; machine: boole
   const loader = curated[`./locales/${code}.json`];
   if (loader) return { strings: await loader(), machine: false };
   try {
-    const r = await fetch(`/api/v1/i18n/${encodeURIComponent(code)}/`);
+    const r = await fetch(`${API_BASE}/i18n/${encodeURIComponent(code)}/`);
     if (!r.ok) return null;
     const d = await r.json();
     return { strings: d.strings ?? {}, machine: !!d.machine_translated };
@@ -57,7 +58,7 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/v1/i18n/languages/")
+    fetch(`${API_BASE}/i18n/languages/`)
       .then((r) => (r.ok ? r.json() : null))
       .then((serverLanguages: Lang[] | null) => {
         if (!alive || !Array.isArray(serverLanguages)) return;

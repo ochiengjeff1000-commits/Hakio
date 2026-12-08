@@ -83,9 +83,18 @@ TEMPLATES = [
     }
 ]
 
-# --- Database: PostgreSQL in every real environment -------------------------
-DATABASES = {"default": env.db("DATABASE_URL", default="postgres://hakio:hakio@localhost:5432/hakio")}
-DATABASES["default"]["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=60)
+# --- Database: SQLite locally, PostgreSQL in production ---------------------
+if env("DATABASE_URL", default=""):
+    DATABASES = {
+        "default": env.db("DATABASE_URL", conn_max_age=60)
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
 
 # Database cache so rate limits are shared between gunicorn workers (no Redis needed).
 # Run `python manage.py createcachetable` once. Switch to Redis later via CACHE_URL.
