@@ -1,0 +1,11 @@
+{% extends "emails/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:28px;color:#0a2a5e;">{{ title }}</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:23px;">{% if first_name %}Hi {{ first_name }}, {% endif %}{{ intro }}</p>
+<div style="margin:0 0 20px;padding:18px 0;text-align:center;background:#eef4ff;border:1px solid #c9dcfb;border-radius:12px;">
+<span style="font-size:34px;letter-spacing:10px;font-weight:700;color:#0a2a5e;font-family:'Courier New',monospace;">{{ code }}</span>
+</div>
+<p style="margin:0 0 10px;font-size:14px;line-height:22px;">{{ s.expires }}</p>
+<p style="margin:0 0 20px;font-size:14px;line-height:22px;color:#5b6b86;">{{ s.ignore }}</p>
+{% endblock %}

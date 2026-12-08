@@ -1,0 +1,15 @@
+Django>=5.1,<5.3
+djangorestframework>=3.15
+djangorestframework-simplejwt>=5.3
+drf-spectacular>=0.27
+django-cors-headers>=4.4
+django-environ>=0.11
+psycopg2-binary>=2.9
+gunicorn>=22.0
+whitenoise>=6.7
+Pillow>=10.4
+pycountry>=24.6
+pytest>=8.0
+pytest-django>=4.8
+segno>=1.6
+requests>=2.32

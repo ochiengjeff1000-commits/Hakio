@@ -1,0 +1,11 @@
+{
+  "name": "HAKIO",
+  "short_name": "HAKIO",
+  "description": "Know it. Verify it. Own it.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0a2a5e",
+  "icons": [{ "src": "/icon-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any" }]
+}

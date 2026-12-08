@@ -1,0 +1,7 @@
+{% extends "emails/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1 style="margin:0 0 14px;font-size:22px;line-height:28px;color:#0a2a5e;">{{ title }}</h1>
+{% for p in paragraphs %}<p style="margin:0 0 14px;font-size:15px;line-height:23px;">{{ p }}</p>{% endfor %}
+{% if button %}<p style="margin:22px 0 18px;"><a href="{{ button.1 }}" style="display:inline-block;background:#0a2a5e;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:9px;">{{ button.0 }}</a></p>{% endif %}
+{% endblock %}

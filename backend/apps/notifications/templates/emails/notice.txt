@@ -1,0 +1,9 @@
+{% autoescape off %}
+{{ title }}
+
+{% for p in paragraphs %}{{ p }}
+
+{% endfor %}{% if button %}{{ button.0 }}: {{ button.1 }}
+{% endif %}
+HAKIO will never ask you for your password or code by email, phone or chat.
+{% endautoescape %}

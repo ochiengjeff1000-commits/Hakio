@@ -1,0 +1,12 @@
+{% autoescape off %}
+{{ title }}
+
+{{ intro }}
+
+{{ s.label }}: {{ code }}
+
+{{ s.expires }}
+{{ s.ignore }}
+
+{{ s.never }}
+{% endautoescape %}

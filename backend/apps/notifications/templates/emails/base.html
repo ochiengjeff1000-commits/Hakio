@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="{{ lang|default:'en' }}" dir="{{ dir|default:'ltr' }}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{% block title %}HAKIO{% endblock %}</title></head>
+<body style="margin:0;padding:0;background:#f3f6fb;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#14233f;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f6fb;padding:28px 12px;">
+<tr><td align="center">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dfe6f1;">
+<tr><td style="padding:26px 32px 18px;border-bottom:3px solid #f7931e;">
+<img src="cid:hakio-logo" alt="HAKIO - Know It. Verify It. Own It." width="220" style="display:block;border:0;height:auto;max-width:220px;">
+</td></tr>
+<tr><td style="padding:30px 32px 8px;">{% block content %}{% endblock %}</td></tr>
+<tr><td style="padding:18px 32px 28px;font-size:12px;line-height:18px;color:#5b6b86;">
+{{ footer|default:"You received this email because of activity on a HAKIO account. HAKIO will never ask you for your password or verification code by email, phone or chat." }}<br>
+&copy; HAKIO. Product Tracking &amp; Anti-Theft Solution.
+</td></tr>
+</table>
+</td></tr></table>
+</body></html>

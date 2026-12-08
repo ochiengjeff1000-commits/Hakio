@@ -1,0 +1,37 @@
+# TLS: terminate HTTPS in front of the `web` service (Caddy, Traefik, your host's proxy or a cloud load
+# balancer) and forward to port 8080. The app assumes HTTPS (secure cookies, HSTS).
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      retries: 5
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: ./backend/.env
+    depends_on:
+      db: { condition: service_healthy }
+    volumes: [media:/app/media, private:/app/private_media]  # private = evidence/receipts, never exposed by nginx
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+    depends_on: [backend]
+    ports: ["8080:80"]
+    volumes: [media:/media:ro]
+
+volumes:
+  pgdata:
+  media:
+  private:
