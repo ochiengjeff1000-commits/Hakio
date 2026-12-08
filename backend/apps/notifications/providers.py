@@ -116,7 +116,9 @@ class ResendEmailProvider(BaseEmailProvider):
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
+    		"Content-Type": "application/json",
+    		"Accept": "application/json",
+    		"User-Agent": "HAKIO-Mailer/1.0",
             },
             method="POST",
         )
