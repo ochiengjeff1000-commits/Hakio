@@ -146,9 +146,13 @@ EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
 EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=15)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="HAKIO <no-reply@YOURDOMAIN.com>")
+RESEND_API_KEY = env("RESEND_API_KEY", default="")
 # Dotted path of the provider class that actually sends mail. To move to SendGrid/SES/Postmark
 # later, add a class implementing BaseEmailProvider and change this one variable.
-EMAIL_PROVIDER = env("EMAIL_PROVIDER", default="apps.notifications.providers.DjangoMailProvider")
+EMAIL_PROVIDER = env(
+    "EMAIL_PROVIDER",
+    default="apps.notifications.providers.ResendEmailProvider",
+)
 
 # --- OTP policy --------------------------------------------------------------
 OTP_TTL_MINUTES = env.int("OTP_TTL_MINUTES", default=10)

@@ -59,5 +59,93 @@ class DjangoMailProvider(BaseEmailProvider):
             raise EmailDeliveryError(f"{exc.__class__.__name__}: {exc}"[:280]) from exc
 
 
+class ResendEmailProvider(BaseEmailProvider):
+    """Sends email through the Resend HTTP API."""
+
+    name = "resend"
+
+    API_URL = "https://api.resend.com/emails"
+
+    def send(self, message: OutgoingEmail) -> None:
+        import base64
+        import json
+        import mimetypes
+        import urllib.error
+        import urllib.request
+
+        api_key = getattr(settings, "RESEND_API_KEY", "")
+        if not api_key:
+            raise EmailDeliveryError("RESEND_API_KEY is not configured")
+
+        payload = {
+            "from": message.from_email or settings.DEFAULT_FROM_EMAIL,
+            "to": [message.to],
+            "subject": message.subject,
+            "text": message.text,
+            "html": message.html,
+        }
+
+        if message.inline_images:
+            attachments = []
+
+            for cid, path in message.inline_images.items():
+                file_path = Path(path)
+                if not file_path.is_file():
+                    raise EmailDeliveryError(
+                        f"Inline image not found: {file_path.name}"
+                    )
+
+                content_type = (
+                    mimetypes.guess_type(file_path.name)[0]
+                    or "application/octet-stream"
+                )
+
+                attachments.append({
+                    "filename": file_path.name,
+                    "content": base64.b64encode(
+                        file_path.read_bytes()
+                    ).decode("ascii"),
+                    "content_type": content_type,
+                    "content_id": cid,
+                })
+
+            payload["attachments"] = attachments
+
+        request = urllib.request.Request(
+            self.API_URL,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(
+                request,
+                timeout=getattr(settings, "EMAIL_TIMEOUT", 15),
+            ) as response:
+                if response.status not in (200, 201):
+                    raise EmailDeliveryError(
+                        f"Resend returned HTTP {response.status}"
+                    )
+
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise EmailDeliveryError(
+                f"Resend HTTP {exc.code}: {detail[:200]}"
+            ) from exc
+
+        except urllib.error.URLError as exc:
+            raise EmailDeliveryError(
+                f"Resend connection failed: {exc.reason}"
+            ) from exc
+
+        except TimeoutError as exc:
+            raise EmailDeliveryError("Resend request timed out") from exc
+
+
+
 def get_provider() -> BaseEmailProvider:
     return import_string(settings.EMAIL_PROVIDER)()
