@@ -83,11 +83,13 @@ TEMPLATES = [
     }
 ]
 
+
 # --- Database: SQLite locally, PostgreSQL in production ---------------------
 if env("DATABASE_URL", default=""):
     DATABASES = {
-        "default": env.db("DATABASE_URL", conn_max_age=60)
+        "default": env.db("DATABASE_URL")
     }
+    DATABASES["default"]["CONN_MAX_AGE"] = 60
 else:
     DATABASES = {
         "default": {
