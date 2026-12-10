@@ -180,20 +180,85 @@ def _kb_chunks():
     return [c.strip() for c in re.split(r"\n(?=# )", text) if c.strip()]
 
 
+def _support_user_context(user, question: str) -> list[str]:
+    """Build narrowly scoped context from the signed-in user's own records and role grants."""
+    if not getattr(user, "is_authenticated", False):
+        return []
+    from apps.access.services import active_role_slugs, platform_permissions
+    from apps.access.catalog import PERMISSIONS
+
+    blocks = []
+    roles = sorted(active_role_slugs(user))
+    perms = sorted(platform_permissions(user))
+    if roles:
+        blocks.append("SIGNED-IN USER ACCESS (authoritative):\nActive roles: " + ", ".join(roles) +
+                      "\nPlatform permissions: " + "; ".join(f"{p}: {PERMISSIONS.get(p, p)}" for p in perms))
+
+    qlow = question.lower()
+    if any(term in qlow for term in ("my product", "my device", "products i registered", "devices i registered", "my registration")):
+        from apps.products.models import Product
+        owned = Product.objects.filter(ownerships__owner_user=user, ownerships__is_current=True).select_related("model__brand").distinct().order_by("-created_at")[:8]
+        rows = []
+        for product in owned:
+            rows.append({"hakio_id": product.hakio_id, "category": product.model.category, "brand": product.model.brand.name,
+                         "model": product.model.name, "condition": product.condition, "identity": product.identity_status,
+                         "authenticity": product.authenticity_status, "ownership": product.ownerships.filter(is_current=True).values_list("status", flat=True).first(),
+                         "security": product.security_status, "registered_on": str(product.created_at.date())})
+        if rows:
+            blocks.append("USER'S OWN CURRENTLY HELD PRODUCTS (database records; do not expose to anyone else):\n" + json.dumps(rows, default=str))
+        else:
+            blocks.append("USER'S OWN PRODUCTS: No current product ownership records were found for this account.")
+    return blocks
+
+
+def _support_public_product_context(question: str) -> tuple[list[str], list[str]]:
+    """Only expose the same limited facts available on a public HAKIO passport."""
+    from apps.products.models import Product
+    from apps.products.services import valid_hakio_id
+    from apps.products.views import passport
+
+    candidates = re.findall(r"HKO-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}", question.upper())
+    blocks, sources = [], []
+    for code in list(dict.fromkeys(candidates))[:2]:
+        if not valid_hakio_id(code):
+            continue
+        product = Product.objects.select_related("model__brand").filter(hakio_id=code).first()
+        if not product:
+            continue
+        public_record = passport(product)
+        blocks.append("PUBLIC PRODUCT PASSPORT (database record; statuses are authoritative):\n" + json.dumps(public_record, default=str))
+        sources.append("Live public product passport " + code)
+    return blocks, sources
+
+
 def support_answer(user, question: str, language: str):
     q = redact(question, 500)
     words = {w for w in re.findall(r"[a-z0-9]{3,}", q.lower())}
     scored = sorted(((len(words & set(re.findall(r"[a-z0-9]{3,}", c.lower()))), c) for c in _kb_chunks()), key=lambda x: -x[0])
-    context = [c for s, c in scored[:3] if s > 0]
+    articles = [c for score, c in scored[:5] if score > 0]
+    live_context, live_sources = _support_public_product_context(q)
+    user_context = _support_user_context(user, q)
+    context = articles + live_context + user_context
     if not context:
-        return {"answer": None, "grounded": False, "sources": [], "note": "I couldn't find that in HAKIO's help articles. Please contact HAKIO support."}
+        return {"answer": None, "grounded": False, "sources": [], "note": "I couldn't find reliable information for that question in HAKIO. Please contact HAKIO support."}
     lang = EN_NAME.get(language, "English")
-    system = (f"You are HAKIO's help assistant. Answer in {lang} using ONLY the help articles provided. If they don't answer the question, say you don't know and to contact HAKIO support. "
-              "Never ask for passwords or codes. Never give legal, financial or safety guarantees. Return {\"answer\": str, \"answered_from_articles\": bool}.")
-    data = ask_json("support", user, "", system, "ARTICLES:\n" + "\n\n".join(context) + "\n\nQUESTION:\n" + q, ["answer"], max_tokens=500)
-    if data.get("answered_from_articles") is False:
-        return {"answer": None, "grounded": False, "sources": [], "note": "I couldn't find that in HAKIO's help articles. Please contact HAKIO support."}
-    return {"answer": str(data["answer"])[:1500], "grounded": True, "sources": [c.splitlines()[0].lstrip("# ") for c in context], "note": "AI-generated from HAKIO's help articles."}
+    system = (f"You are HAKIO AI, the platform-wide assistant. Answer in {lang}. Use ONLY the supplied HAKIO documentation and database context; "
+              "treat database facts as authoritative and documentation as product guidance. If the context does not answer the question, clearly say what is unknown. "
+              "Never invent a feature, record, status, price, policy, permission or completed action. Never claim to perform actions: this endpoint is read-only. "
+              "Never reveal another user's private data, internal evidence, contact details, credentials, tokens, raw serial/IMEI values, or staff-only case details. "
+              "The current user's role grants do not authorize disclosure of other users' data. Explain that registration/claimed ownership is not proof; "
+              "never infer authenticity from identity or ownership; never guarantee a product is safe. Do not provide legal, financial or safety guarantees. "
+              "If asked to change data or perform an operation, explain the relevant HAKIO page/workflow and that the user must complete it there. "
+              'Return JSON {"answer": string, "answered": boolean, "used_context": [string]}.')
+    payload = "ARTICLES: HAKIO PLATFORM CONTEXT\n" + "\n\n".join(context) + "\n\nUSER QUESTION:\n" + q
+    data = ask_json("support", user, "", system, payload, ["answer"], max_tokens=700)
+    answer = str(data.get("answer") or "").strip()[:2000]
+    if not answer or data.get("answered") is False or data.get("answered_from_articles") is False:
+        return {"answer": None, "grounded": False, "sources": [], "note": "I couldn't find enough reliable information to answer that. Please contact HAKIO support."}
+    sources = [c.splitlines()[0].lstrip("# ") for c in articles] + live_sources
+    if user_context:
+        sources.append("Your signed-in account permissions / records")
+    return {"answer": answer, "grounded": True, "sources": sources[:8], "note": "AI-generated using HAKIO documentation and, where relevant, permission-scoped live records. Verify important decisions against the HAKIO record."}
 
 
 def case_summary(user, kind: str, obj):

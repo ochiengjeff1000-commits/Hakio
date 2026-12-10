@@ -72,7 +72,9 @@ class PassportExplainView(_Open):
         return Response(svc.passport_explain(None, p, lang_of(request)))
 
 
-class SupportView(_Open):
+class SupportView(APIView):
+    # Keep guest access while allowing configured JWT authentication for signed-in context.
+    permission_classes = [AllowAny]
     throttle_scope = "ai_public"
 
     @extend_schema(request=dict, responses=dict)
@@ -81,7 +83,7 @@ class SupportView(_Open):
         if len(q) < 5:
             raise ApiError("validation_error", "Ask your question in a sentence.", 400, {"question": ["Too short."]})
         svc.require_configured()
-        return Response(svc.support_answer(None, q, lang_of(request)))
+        return Response(svc.support_answer(request.user, q, lang_of(request)))
 
 
 class StaffCaseSummaryView(APIView):

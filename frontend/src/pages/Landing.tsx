@@ -19,7 +19,7 @@ const AREAS = [
 const FEATURES = [
   { title: "A digital identity for every device", body: "Give a laptop or smartphone a persistent HAKIO ID, separate from its manufacturer serial number or IMEI.", image: "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=1000&q=85", alt: "Laptop on a clean desk" },
   { title: "A clearer picture before you buy", body: "Review available product details, separate verification statuses and recorded lifecycle events before making a decision.", image: "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=1000&q=85", alt: "Smartphone product close-up" },
-  { title: "A record that can move with the product", body: "Keep a product's identity while ownership changes and eligible repairs or other lifecycle events are recorded.", image: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=1000&q=85", alt: "Technician working with electronics" },
+  { title: "A record that can move with the product", body: "Keep a product's identity while ownership changes and eligible repairs or other lifecycle events are recorded.", image: "/images/lab.png", alt: "Technician working with electronics" },
 ];
 
 export default function Landing() {

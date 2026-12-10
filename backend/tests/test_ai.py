@@ -134,6 +134,26 @@ def test_support_answers_only_from_help_articles(client):
     assert client.post(f"{BASE}/ai/support/", {"question": "How do I register a laptop?"}, format="json").json()["grounded"] is False
 
 
+def test_support_uses_live_public_passport_and_only_the_signed_in_users_own_records(user_factory):
+    owner, _, owner_client = user_factory("owner@example.com", "owner_one")
+    other, _, other_client = user_factory("other@example.com", "other_one")
+    p = reg_product(owner_client)
+
+    response = owner_client.post(f"{BASE}/ai/support/", {"question": f"Explain my product {p['hakio_id']}"}, format="json")
+    assert response.status_code == 200 and response.json()["grounded"] is True
+    prompt = last_prompt()
+    assert p["hakio_id"] in prompt
+    assert "PUBLIC PRODUCT PASSPORT" in prompt
+    assert "USER'S OWN CURRENTLY HELD PRODUCTS" in prompt
+
+    FakeAI.calls.clear()
+    other_client.post(f"{BASE}/ai/support/", {"question": "Show my products"}, format="json")
+    other_prompt = last_prompt()
+    assert p["hakio_id"] not in other_prompt
+    assert "No current product ownership records" in other_prompt
+
+
+
 def test_case_summary_is_staff_only_and_withholds_identities(two_users, user_factory):
     (ua, _, ca), _ = two_users
     p = reg_product(ca)
