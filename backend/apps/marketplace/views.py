@@ -31,6 +31,106 @@ def need_mod(user):
         raise ApiError("forbidden", "You don't have permission to perform this action.", 403)
 
 
+# Seller-entered device specifications. Values remain explicitly seller-reported unless
+# independently checked by HAKIO; no specification is inferred from the model name.
+PHONE_SPEC_FIELDS = {
+    "release_year", "year", "operating_system", "os_version", "screen_size", "display_type", "resolution",
+    "refresh_rate", "screen_protection", "peak_brightness", "chipset", "cpu_cores", "gpu",
+    "ram_gb", "storage_gb", "expandable_storage", "max_storage_gb", "rear_camera", "rear_camera_count",
+    "front_camera", "video_recording", "ois", "flash", "battery_mah", "wired_charging_w",
+    "wireless_charging", "reverse_wireless_charging", "battery_health", "charging_port", "sim",
+    "network", "wifi", "bluetooth", "nfc", "gps", "usb", "dimensions", "weight_g",
+    "fingerprint", "face_unlock", "ip_rating", "headphone_jack", "speakers", "warranty",
+    "warranty_remaining", "box_included", "charger_included", "accessories", "proof_of_purchase",
+    "known_faults", "repairs", "color"
+}
+LAPTOP_SPEC_FIELDS = {
+    "release_year", "year", "laptop_type", "operating_system", "os_version", "processor_brand",
+    "processor_family", "processor_model", "processor_generation", "cpu_cores", "cpu_threads",
+    "max_clock_ghz", "ram_gb", "ram_type", "ram_speed", "ram_slots", "max_ram_gb",
+    "ram_upgradeable", "storage_gb", "storage_type", "storage_slots", "storage_expansion",
+    "graphics_type", "gpu_brand", "gpu_model", "vram_gb", "screen_size", "resolution",
+    "display_type", "refresh_rate", "touchscreen", "brightness_nits", "screen_finish",
+    "battery_wh", "battery_life", "battery_health", "charger_w", "charging_port",
+    "usb_a", "usb_c", "thunderbolt", "hdmi", "ethernet", "audio_jack", "card_reader",
+    "wifi", "bluetooth", "weight_kg", "dimensions", "keyboard", "webcam", "microphone",
+    "speakers", "fingerprint", "face_unlock", "build_material", "warranty",
+    "warranty_remaining", "charger_included", "box_included", "accessories",
+    "proof_of_purchase", "known_faults", "repairs", "color"
+}
+SPEC_LABELS = {
+    "release_year": "Release year", "year": "Release year", "operating_system": "Operating system", "os_version": "OS version",
+    "screen_size": "Screen size", "display_type": "Display technology", "resolution": "Resolution",
+    "refresh_rate": "Refresh rate", "screen_protection": "Screen protection", "peak_brightness": "Peak brightness",
+    "chipset": "Processor / chipset", "cpu_cores": "CPU cores", "gpu": "GPU", "ram_gb": "RAM (GB)",
+    "storage_gb": "Storage (GB)", "expandable_storage": "Expandable storage", "max_storage_gb": "Maximum storage (GB)",
+    "rear_camera": "Rear camera", "rear_camera_count": "Rear camera count", "front_camera": "Front camera",
+    "video_recording": "Video recording", "ois": "Optical image stabilisation", "flash": "Flash",
+    "battery_mah": "Battery capacity (mAh)", "wired_charging_w": "Wired charging (W)",
+    "wireless_charging": "Wireless charging", "reverse_wireless_charging": "Reverse wireless charging",
+    "battery_health": "Battery health (%)", "charging_port": "Charging port", "sim": "SIM configuration",
+    "network": "Mobile network", "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "nfc": "NFC", "gps": "GPS",
+    "usb": "USB", "dimensions": "Dimensions", "weight_g": "Weight (g)", "fingerprint": "Fingerprint reader",
+    "face_unlock": "Face recognition", "ip_rating": "Water/dust resistance", "headphone_jack": "Headphone jack",
+    "speakers": "Speakers", "warranty": "Warranty", "warranty_remaining": "Warranty remaining",
+    "box_included": "Original box", "charger_included": "Original charger", "accessories": "Included accessories",
+    "proof_of_purchase": "Proof of purchase", "known_faults": "Known faults", "repairs": "Repairs / replaced parts",
+    "color": "Colour", "laptop_type": "Laptop type", "processor_brand": "Processor brand",
+    "processor_family": "Processor family", "processor_model": "Exact processor model",
+    "processor_generation": "Processor generation", "cpu_threads": "CPU threads", "max_clock_ghz": "Max clock speed (GHz)",
+    "ram_type": "RAM type", "ram_speed": "RAM speed", "ram_slots": "RAM slots", "max_ram_gb": "Maximum RAM (GB)",
+    "ram_upgradeable": "RAM upgradeable", "storage_type": "Storage type", "storage_slots": "Storage slots",
+    "storage_expansion": "Storage expansion", "graphics_type": "Graphics type", "gpu_brand": "GPU brand",
+    "gpu_model": "GPU model", "vram_gb": "Graphics memory (GB)", "touchscreen": "Touchscreen",
+    "brightness_nits": "Brightness (nits)", "screen_finish": "Screen finish", "battery_wh": "Battery capacity (Wh)",
+    "battery_life": "Estimated battery life", "charger_w": "Charger wattage (W)", "usb_a": "USB-A ports",
+    "usb_c": "USB-C ports", "thunderbolt": "Thunderbolt", "hdmi": "HDMI", "ethernet": "Ethernet",
+    "audio_jack": "Audio jack", "card_reader": "Card reader", "weight_kg": "Weight (kg)",
+    "keyboard": "Keyboard", "webcam": "Webcam", "microphone": "Microphone", "build_material": "Build material"
+}
+
+
+def specification_sections(category, attributes):
+    allowed = PHONE_SPEC_FIELDS if category == "SMARTPHONE" else LAPTOP_SPEC_FIELDS
+    groups = (
+        ("Core", {"release_year", "year", "color", "operating_system", "os_version", "laptop_type"}),
+        ("Performance", {"chipset", "processor_brand", "processor_family", "processor_model", "processor_generation", "cpu_cores", "cpu_threads", "max_clock_ghz", "gpu", "gpu_brand", "gpu_model", "graphics_type", "vram_gb", "ram_gb", "ram_type", "ram_speed", "ram_slots", "max_ram_gb", "ram_upgradeable", "storage_gb", "storage_type", "storage_slots", "storage_expansion", "expandable_storage", "max_storage_gb"}),
+        ("Display", {"screen_size", "display_type", "resolution", "refresh_rate", "screen_protection", "peak_brightness", "touchscreen", "brightness_nits", "screen_finish"}),
+        ("Camera", {"rear_camera", "rear_camera_count", "front_camera", "video_recording", "ois", "flash"}),
+        ("Battery and charging", {"battery_mah", "battery_wh", "battery_life", "battery_health", "wired_charging_w", "wireless_charging", "reverse_wireless_charging", "charger_w", "charging_port"}),
+        ("Connectivity and ports", {"sim", "network", "wifi", "bluetooth", "nfc", "gps", "usb", "usb_a", "usb_c", "thunderbolt", "hdmi", "ethernet", "audio_jack", "card_reader"}),
+        ("Physical features", {"dimensions", "weight_g", "weight_kg", "fingerprint", "face_unlock", "ip_rating", "headphone_jack", "speakers", "keyboard", "webcam", "microphone", "build_material"}),
+        ("Condition and included items", {"warranty", "warranty_remaining", "box_included", "charger_included", "accessories", "proof_of_purchase", "known_faults", "repairs"}),
+    )
+    result = []
+    for name, keys in groups:
+        items = [{"key": k, "label": SPEC_LABELS.get(k, k.replace("_", " ").title()), "value": attributes[k]}
+                 for k in keys if k in allowed and attributes.get(k) not in ("", None)]
+        if items:
+            result.append({"name": name, "items": items})
+    return result
+
+
+def clean_specifications(value, category):
+    if not isinstance(value, dict):
+        raise serializers.ValidationError("Specifications must be an object.")
+    allowed = PHONE_SPEC_FIELDS if category == "SMARTPHONE" else LAPTOP_SPEC_FIELDS
+    unknown = set(value) - allowed
+    if unknown:
+        raise serializers.ValidationError({k: "This specification isn't supported for this device category." for k in unknown})
+    cleaned = {}
+    for key, raw in value.items():
+        if raw in (None, ""):
+            continue
+        if isinstance(raw, (dict, list, bool)):
+            raise serializers.ValidationError({key: "Enter a simple text or numeric value."})
+        text = str(raw).strip()
+        if len(text) > 160:
+            raise serializers.ValidationError({key: "Keep this value under 160 characters."})
+        cleaned[key] = text
+    return cleaned
+
+
 def listing_dict(l, detail=False, viewer=None):
     p = l.product
     d = {
@@ -40,9 +140,11 @@ def listing_dict(l, detail=False, viewer=None):
         "photos": [ph.image.url for ph in l.photos.all()],
         "seller": {"username": l.seller.username, "display_name": getattr(getattr(l.seller, "seller_profile", None), "display_name", l.seller.username), "rating": svc.seller_rating(l.seller)},
     }
+    if detail or (viewer is not None and viewer.is_authenticated and viewer.pk == l.seller_id):
+        d["attributes"] = dict(p.attributes or {})
+        d["specification_sections"] = specification_sections(p.model.category, p.attributes or {})
     if detail:
         d["description"] = l.description
-        d["attributes"] = {k: v for k, v in p.attributes.items() if k in ("color", "storage_gb", "ram_gb", "year")}
     if viewer is not None and viewer.is_authenticated and viewer.pk == l.seller_id:
         d["is_mine"] = True
         d["suspended_reason"] = l.suspended_reason
@@ -59,6 +161,7 @@ class ListingIn(serializers.Serializer):
     condition = serializers.ChoiceField(choices=Condition.choices, required=False)
     country = serializers.CharField(max_length=2)
     city = serializers.CharField(required=False, allow_blank=True, max_length=80)
+    attributes = serializers.DictField(required=False)
 
     def validate_country(self, v):
         v = v.upper()
@@ -183,6 +286,10 @@ class MyListingsView(APIView):
             raise ApiError("validation_error", "Choose the product to sell.", 400, {"product_id": ["Required."]})
         from apps.products.views import get_product
         p = get_product(request.user, d["product_id"], manage=True)
+        specs = clean_specifications(d.pop("attributes", {}), p.model.category)
+        if specs:
+            p.attributes = {**(p.attributes or {}), **specs}
+            p.save(update_fields=["attributes", "updated_at"])
         lst = svc.create_listing(request.user, p, d)
         audit(request.user, "listing.created", lst, request)
         return Response(listing_dict(lst, detail=True, viewer=request.user), status=201)
@@ -228,6 +335,15 @@ class ListingManageView(APIView):
         for f in ("title", "description", "price", "currency", "country", "city"):
             if f in d:
                 setattr(l, f, d[f])
+        if "attributes" in d:
+            specs = clean_specifications(d["attributes"], l.product.model.category)
+            merged = dict(l.product.attributes or {})
+            for key, value in d["attributes"].items():
+                if value in (None, ""):
+                    merged.pop(key, None)
+            merged.update(specs)
+            l.product.attributes = merged
+            l.product.save(update_fields=["attributes", "updated_at"])
         l.save()
         return Response(listing_dict(l, detail=True, viewer=request.user))
 
@@ -290,11 +406,17 @@ class BuyNowView(APIView):
         return Response(order_dict(o, request.user), status=201)
 
 
+def _latest_payment(o):
+    p = o.payments.order_by("-created_at").first()
+    return {"status": p.status, "provider": p.provider} if p else None
+
+
 def order_dict(o, user):
     return {"id": str(o.id), "listing_id": str(o.listing_id), "title": o.listing.title, "hakio_id": o.product.hakio_id, "price": str(o.price), "currency": o.currency,
             "status": o.status, "payment_mode": o.payment_mode, "role": "buyer" if o.buyer_id == user.pk else "seller", "buyer": o.buyer.username, "seller": o.seller.username,
             "cancel_reason": o.cancel_reason, "created_at": o.created_at, "payment_confirmed_at": o.payment_confirmed_at, "handed_over_at": o.handed_over_at,
             "completed_at": o.completed_at, "reviewed": o.reviews.filter(reviewer=user).exists(),
+            "payment": _latest_payment(o), "upfront_available": svc.upfront_available(o.currency),
             "serial_hint": [{"kind": i.kind, "masked": "•" * max(len(i.value) - 4, 0) + i.value[-4:]} for i in o.product.identifiers.all()]}
 
 
@@ -314,6 +436,8 @@ class OrderActionView(APIView):
         u = request.user
         if action == "confirm-payment":
             svc.seller_confirm_payment(pk, u)
+        elif action == "payment-method":
+            svc.set_payment_method(pk, u, str(request.data.get("method", "")))
         elif action == "report-handover":
             svc.seller_report_handover(pk, u)
         elif action == "confirm-receipt":
@@ -338,6 +462,11 @@ class OrderActionView(APIView):
 
 class ConversationsView(APIView):
     throttle_scope = "message_send"
+
+    def get_throttles(self):
+        # Sending is rate-limited tightly; reading must stay generous because the chat polls for new messages.
+        self.throttle_scope = "message_send" if self.request.method == "POST" else "message_read"
+        return super().get_throttles()
 
     @extend_schema(responses=dict)
     def get(self, request):
@@ -368,6 +497,11 @@ class ConversationsView(APIView):
 class MessagesView(APIView):
     throttle_scope = "message_send"
 
+    def get_throttles(self):
+        # Sending is rate-limited tightly; reading must stay generous because the chat polls for new messages.
+        self.throttle_scope = "message_send" if self.request.method == "POST" else "message_read"
+        return super().get_throttles()
+
     def _conv(self, request, pk):
         c = Conversation.objects.select_related("listing").filter(pk=pk).first()
         if not c or request.user.pk not in (c.buyer_id, c.seller_id):
@@ -376,10 +510,21 @@ class MessagesView(APIView):
 
     @extend_schema(responses=dict)
     def get(self, request, pk):
+        """Whole thread, or only what is new when the client passes ?after=<ISO timestamp> (used for live polling)."""
         from django.utils import timezone
+        from django.utils.dateparse import parse_datetime
         c = self._conv(request, pk)
         c.messages.filter(read_at__isnull=True).exclude(sender=request.user).update(read_at=timezone.now())
-        return Response({"title": c.listing.title, "messages": [{"id": str(m.id), "mine": m.sender_id == request.user.pk, "body": m.body, "at": m.created_at} for m in c.messages.all()[:300]]})
+        qs = c.messages.all()
+        after = parse_datetime(request.query_params.get("after", "")) if request.query_params.get("after") else None
+        if after is not None:
+            qs = qs.filter(created_at__gt=after)
+        msgs = list(qs.order_by("-created_at")[:300])[::-1]
+        other = c.seller if request.user.pk == c.buyer_id else c.buyer
+        # Newest of my messages the other person has opened: lets the UI show "Seen" without resending the whole thread.
+        seen = c.messages.filter(sender=request.user, read_at__isnull=False).order_by("-created_at").values_list("created_at", flat=True).first()
+        return Response({"title": c.listing.title, "with": other.username, "incremental": after is not None, "seen_until": seen,
+                         "messages": [{"id": str(m.id), "mine": m.sender_id == request.user.pk, "body": m.body, "at": m.created_at} for m in msgs]})
 
     @extend_schema(request=dict, responses=dict)
     def post(self, request, pk):

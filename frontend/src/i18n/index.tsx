@@ -13,6 +13,11 @@ export const CURATED = new Set(Object.keys(curated).map((p) => p.match(/locales\
 /** Marks a string for extraction without translating it yet (module-level tables). Render with t(). */
 export const tt = (s: string) => s;
 
+type TFn = (key: string, params?: Record<string, string | number>) => string;
+let currentT: TFn = (k, p) => (p ? Object.entries(p).reduce((s, [a, b]) => s.split(`{${a}}`).join(String(b)), k) : k);
+/** Translate outside React components (validation messages, API errors). Always uses the language currently shown. */
+export const tr: TFn = (key, params) => currentT(key, params);
+
 interface Ctx {
   lang: string; dir: "ltr" | "rtl"; languages: Lang[]; machine: boolean; loading: boolean;
   setLang: (code: string) => void; t: (key: string, params?: Record<string, string | number>) => string;
@@ -30,7 +35,20 @@ export function detectLanguage(): string {
 async function loadBundle(code: string): Promise<{ strings: Dict; machine: boolean } | null> {
   if (code === "en") return { strings: {}, machine: false };
   const loader = curated[`./locales/${code}.json`];
-  if (loader) return { strings: await loader(), machine: false };
+  if (loader) {
+    // Hand-written strings win. Anything the app gained since (not yet hand-translated) is filled from the server's cached translation.
+    const strings = await loader();
+    try {
+      const r = await fetch(`${API_BASE}/i18n/${encodeURIComponent(code)}/`);
+      if (r.ok) {
+        const d = await r.json();
+        const extra = (d.strings ?? {}) as Dict;
+        const gap = Object.keys(extra).some((k) => !(k in strings));
+        return { strings: { ...extra, ...strings }, machine: gap };
+      }
+    } catch { /* offline or no AI: curated strings only */ }
+    return { strings, machine: false };
+  }
   try {
     const r = await fetch(`${API_BASE}/i18n/${encodeURIComponent(code)}/`);
     if (!r.ok) return null;
@@ -98,6 +116,7 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
     return s;
   }, [strings]);
 
+  currentT = t;
   const value = useMemo(() => ({ lang, dir, languages, machine, loading, setLang, t }), [lang, dir, languages, machine, loading, setLang, t]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

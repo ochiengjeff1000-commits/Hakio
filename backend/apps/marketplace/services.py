@@ -168,11 +168,41 @@ def make_offer(listing, buyer, amount, message=""):
     return offer
 
 
+def upfront_available(currency: str) -> bool:
+    """Paying through HAKIO (M-Pesa STK push) needs the server switch on and a configured provider that takes this currency."""
+    if not settings.MARKETPLACE_ONPLATFORM_PAYMENTS:
+        return False
+    from apps.payments.providers import enabled_providers
+    return any(currency in p.currencies for p in enabled_providers().values())
+
+
+@transaction.atomic
+def set_payment_method(order_id, user, method: str):
+    """Buyer chooses: DELIVERY (pay the seller when the device is handed over) or UPFRONT (pay now through HAKIO's provider)."""
+    from apps.payments.models import Payment
+    o = _order_for(order_id, user, "buyer")
+    if o.status != O.AWAITING_PAYMENT:
+        raise ApiError("conflict", "You can only change how you pay before the order is paid.", 409)
+    if Payment.objects.filter(order=o, status__in=["PENDING", "SUCCEEDED"]).exists():
+        raise ApiError("conflict", "A payment for this order is already in progress. Wait for it to finish first.", 409)
+    if method == "DELIVERY":
+        o.payment_mode = Order.Mode.DIRECT
+    elif method == "UPFRONT":
+        if not upfront_available(o.currency):
+            raise ApiError("onplatform_payments_disabled", "Paying now isn't available for this order. Pay the seller on delivery.", 403)
+        o.payment_mode = Order.Mode.PLATFORM
+    else:
+        raise ApiError("validation_error", "Choose a payment method.", 400)
+    o.save(update_fields=["payment_mode"])
+    audit(user, "order.payment_method", o, None, method=method)
+    return o
+
+
 @transaction.atomic
 def _create_order(listing, buyer, price) -> Order:
     listing.status = L.RESERVED
     listing.save(update_fields=["status", "updated_at"])
-    mode = Order.Mode.PLATFORM if settings.MARKETPLACE_ONPLATFORM_PAYMENTS else Order.Mode.DIRECT
+    mode = Order.Mode.PLATFORM if upfront_available(listing.currency) else Order.Mode.DIRECT
     try:
         order = Order.objects.create(listing=listing, product=listing.product, buyer=buyer, seller=listing.seller, price=price,
                                      currency=listing.currency, payment_mode=mode)
@@ -180,7 +210,7 @@ def _create_order(listing, buyer, price) -> Order:
         raise ApiError("listing_unavailable", "This listing isn't available.", 409)
     Offer.objects.filter(listing=listing, status="PENDING").exclude(buyer=buyer).update(status="DECLINED")
     notify(listing.seller, "marketplace", "New order", f"{buyer.username} is buying '{listing.title}' for {price} {listing.currency}.", email=True)
-    notify(buyer, "marketplace", "Order created", "Agree payment with the seller. Ownership transfers only after you confirm you've received the device.")
+    notify(buyer, "marketplace", "Order created", "Choose how to pay: pay the seller on delivery, or pay now with M-Pesa if offered. Ownership transfers only after you confirm you've received the device.")
     audit(buyer, "order.created", order, None)
     return order
 
@@ -220,6 +250,8 @@ def cancel_order(order, by_user, reason="", notify_parties=True):
     if by_user is not None:
         if by_user.pk not in (order.buyer_id, order.seller_id):
             raise ApiError("not_found", "Order not found.", 404)
+        if order.payment_mode == Order.Mode.PLATFORM and order.payments.filter(status="SUCCEEDED").exists():
+            raise ApiError("conflict", "This order was paid through HAKIO, so it can't be cancelled here. Open a dispute and HAKIO staff will arrange the refund.", 409)
         if order.status in (O.HANDED_OVER, O.DISPUTED):
             raise ApiError("conflict", "Use a dispute once the product has been handed over.", 409)
     order.status, order.cancel_reason = O.CANCELLED, (reason or "cancelled_by_party")[:200]

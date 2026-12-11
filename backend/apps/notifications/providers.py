@@ -39,6 +39,12 @@ class DjangoMailProvider(BaseEmailProvider):
     name = "django-smtp"
 
     def send(self, message: OutgoingEmail) -> None:
+        if settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
+            # Development: Django's console backend would dump the whole HTML email and the base64 logo (~1,600 lines),
+            # pushing the code far out of sight. Print a short banner with the plain-text body instead.
+            bar = "=" * 64
+            print(f"\n{bar}\n DEV EMAIL (not really sent)  To: {message.to}\n Subject: {message.subject}\n{bar}\n{message.text.strip()}\n{bar}\n", flush=True)
+            return
         mail = EmailMultiAlternatives(
             subject=message.subject,
             body=message.text,

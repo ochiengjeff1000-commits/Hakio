@@ -1,14 +1,16 @@
+import { useT } from "../../i18n";
 import { forwardRef, useEffect, useId, useRef } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, ClipboardEvent, KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { checkPassword } from "../../utils/validation";
+import { tr, tt } from "../../i18n";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
 /** Official HAKIO logo. Shown only on light surfaces, at original proportions (1492x554). */
-export function Logo({ className = "h-10", to = "/" }: { className?: string; to?: string | null }) {
-  const img = <img src="/hakio-logo.png" alt="HAKIO: Know It. Verify It. Own It." className={cx("w-auto", className)} width={1492} height={554} />;
-  return to ? <Link to={to} aria-label="HAKIO home" className="inline-block">{img}</Link> : img;
+export function Logo({ className = "h-10", to = "/" }: { className?: string; to?: string | null }) { const t = useT();
+  const img = <img src="/hakio-logo.png" alt={t("HAKIO: Know It. Verify It. Own It.")} className={cx("hakio-logo w-auto", className)} width={1492} height={554} />;
+  return to ? <Link to={to} aria-label={t("HAKIO home")} className="inline-block">{img}</Link> : img;
 }
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost" | "accent"; loading?: boolean; full?: boolean };
@@ -32,8 +34,8 @@ export function Spinner({ small, label = "Loading" }: { small?: boolean; label?:
   return <span role="status" aria-label={label} className={cx("inline-block animate-spin rounded-full border-2 border-current border-t-transparent", small ? "h-4 w-4" : "h-6 w-6")} />;
 }
 
-export function FullPageSpinner() {
-  return <div className="grid min-h-screen place-items-center text-navy-900"><Spinner label="Loading HAKIO" /></div>;
+export function FullPageSpinner() { const t = useT();
+  return <div className="grid min-h-screen place-items-center text-navy-900"><Spinner label={t("Loading HAKIO")} /></div>;
 }
 
 export function Alert({ kind = "info", title, children }: { kind?: "info" | "error" | "success" | "warning"; title?: string; children?: ReactNode }) {
@@ -63,13 +65,13 @@ export function Card({ title, description, children, className, action }: { titl
 }
 
 interface FieldProps { label: string; error?: string; hint?: string; children: (id: string, describedBy: string | undefined) => ReactNode; optional?: boolean }
-export function Field({ label, error, hint, children, optional }: FieldProps) {
+export function Field({ label, error, hint, children, optional }: FieldProps) { const t = useT();
   const id = useId();
   const desc = error ? `${id}-err` : hint ? `${id}-hint` : undefined;
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-sm font-semibold text-navy-900">
-        {label}{optional && <span className="ml-1 font-normal text-muted">(optional)</span>}
+        {label}{optional && <span className="ml-1 font-normal text-muted">{t("(optional)")}</span>}
       </label>
       {children(id, desc)}
       {error ? <p id={`${id}-err`} className="mt-1 text-sm text-danger">{error}</p> : hint ? <p id={`${id}-hint`} className="mt-1 text-xs text-muted">{hint}</p> : null}
@@ -110,14 +112,14 @@ export function CheckField({ label, error, ...rest }: Omit<InputHTMLAttributes<H
   );
 }
 
-export function PasswordMeter({ value }: { value: string }) {
+export function PasswordMeter({ value }: { value: string }) { const t = useT();
   if (!value) return null;
   const c = checkPassword(value);
   const color = ["bg-red-500", "bg-red-500", "bg-amber-500", "bg-hakio-blue", "bg-emerald-600"][c.score];
   return (
     <div className="mt-2" aria-live="polite">
       <div className="flex gap-1" aria-hidden>{[1, 2, 3, 4].map((i) => <span key={i} className={cx("h-1.5 flex-1 rounded", i <= c.score ? color : "bg-navy-100")} />)}</div>
-      <p className="mt-1 text-xs text-muted">Strength: <span className="font-semibold text-navy-900">{c.label}</span></p>
+      <p className="mt-1 text-xs text-muted">{t("Strength:")} <span className="font-semibold text-navy-900">{c.label}</span></p>
     </div>
   );
 }
@@ -129,10 +131,14 @@ const TONES: Record<string, string> = {
   EXPIRED: "bg-red-50 text-red-800 border-red-200", NOT_VERIFIED: "bg-slate-100 text-slate-700 border-slate-200",
   NOT_STARTED: "bg-slate-100 text-slate-700 border-slate-200",
 };
+const STATUS_WORDS: Record<string, string> = {
+  VERIFIED: tt("Verified"), ACTIVE: tt("Active"), PENDING: tt("Pending"), UNDER_REVIEW: tt("Under review"), REJECTED: tt("Rejected"),
+  SUSPENDED: tt("Suspended"), EXPIRED: tt("Expired"), NOT_VERIFIED: tt("Not verified"), NOT_STARTED: tt("Not started"),
+};
 export const labelOf = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 /** `status` picks the colour; `label` (optional) is the exact words shown. Security "Clear" must never read as "Verified". */
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
-  return <span className={cx("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold", TONES[status] ?? TONES.NOT_STARTED)}>{label ?? labelOf(status)}</span>;
+  return <span className={cx("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold", TONES[status] ?? TONES.NOT_STARTED)}>{label ?? (STATUS_WORDS[status] ? tr(STATUS_WORDS[status]) : labelOf(status))}</span>;
 }
 
 export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {

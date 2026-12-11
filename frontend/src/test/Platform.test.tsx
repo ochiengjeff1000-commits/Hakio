@@ -152,12 +152,12 @@ describe("staff console", () => {
     mockFetch((url) => (url.endsWith("/auth/refresh/") ? signedIn({ permissions: ["marketplace.moderate"] }) : { body: { reports: [], disputes: [] } }));
     view(<Staff />, "/app/staff");
     const tabs = await screen.findAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Marketplace"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["Overview", "Marketplace"]);
   });
   it("shows an empty state for non-staff", async () => {
     mockFetch((url) => (url.endsWith("/auth/refresh/") ? signedIn() : undefined));
     view(<Staff />, "/app/staff");
-    expect(await screen.findByText("Staff console")).toBeInTheDocument();
+    expect(await screen.findByText("Admin console")).toBeInTheDocument();
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
   });
   it("submits a review decision with its written reason to the real endpoint", async () => {

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api } from "../services/api";
 
@@ -10,11 +11,11 @@ export function useFetch<T>(path: string | null, deps: unknown[] = []) {
     if (!path) return;
     setLoading(true);
     try { setData(await api.get<T>(path)); setError(null); }
-    catch (e) { setError(e instanceof ApiError ? e : new ApiError(0, "network", "We couldn't reach HAKIO. Check your connection.")); }
+    catch (e) { setError(e instanceof ApiError ? e : new ApiError(0, "network", tr("We couldn't reach HAKIO. Check your connection."))); }
     finally { setLoading(false); }
   }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
   return { data, error, loading, reload: load, setData };
 }
 
-export const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "We couldn't reach HAKIO. Try again.");
+export const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : tr("We couldn't reach HAKIO. Try again."));

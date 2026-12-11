@@ -207,6 +207,7 @@ REST_FRAMEWORK = {
         "public_lookup": "120/minute",
         "marketplace_write": "120/hour",
         "message_send": "60/hour",
+        "message_read": "4000/hour",
         "payment_create": "20/hour",
         "ai_public": "12/minute",
         "ai_user": "40/hour",

@@ -323,13 +323,13 @@ def catalog_hash() -> str:
     return hashlib.sha256(json.dumps(english_catalog(), sort_keys=True).encode()).hexdigest()
 
 
-def translate_bundle(language: str) -> dict:
+def translate_bundle(language: str, only=None) -> dict:
     """Machine-translate the English UI strings into `language` (batched, validated, placeholders preserved)."""
     require_configured()
     en = english_catalog()
     lang = EN_NAME[language]
     out = {}
-    keys = list(en)
+    keys = [k for k in en if only is None or k in only]
     for i in range(0, len(keys), 40):
         batch = keys[i:i + 40]
         system = (f"Translate these short user-interface strings from English into {lang}. Keep {{placeholders}} in curly braces exactly as written. Keep brand names (HAKIO, M-Pesa, QR, IMEI) unchanged. "

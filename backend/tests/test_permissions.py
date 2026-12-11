@@ -143,3 +143,20 @@ def test_user_search_returns_no_sensitive_fields(user_factory):
     _, sc = staff(user_factory, "support_staff", "ss@example.com", "ss_one")
     row = sc.get(f"{BASE}/admin/users/?q=amina").json()[0]
     assert set(row) == {"id", "email", "username", "status", "account_type", "email_verified"}
+
+
+def test_staff_overview_needs_a_platform_role_and_shows_only_permitted_blocks(client, user_factory):
+    from tests.conftest import staff
+    _, _, normal = user_factory(email="n@example.com", username="norma_n")
+    assert normal.get("/api/v1/staff/overview/").status_code == 403
+    _, mod = staff(user_factory, "marketplace_moderator", "m@example.com", "mod_m")
+    d = mod.get("/api/v1/staff/overview/").json()
+    assert "marketplace" in d and "users" in d and "organizations" not in d
+
+
+def test_make_admin_command_grants_role_and_django_admin_access(user_factory):
+    from django.core.management import call_command
+    u, _, _ = user_factory(email="boss@example.com", username="boss_b")
+    call_command("make_admin", "boss@example.com")
+    u.refresh_from_db()
+    assert u.is_staff and u.is_superuser

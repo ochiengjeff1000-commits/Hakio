@@ -10,7 +10,7 @@ from apps.notifications.services import notify
 
 from .models import Role, RoleRequest, UserRole
 from .permissions import PlatformPermission
-from .services import (active_role_slugs, can_assign_role, grant_role, has_platform_permission, resolve_request,
+from .services import (active_role_slugs, can_assign_role, grant_role, has_platform_permission, platform_permissions, resolve_request,
                        revoke_role)
 
 User = get_user_model()
@@ -128,3 +128,37 @@ class UserRoleRevokeView(APIView):
             raise ApiError("not_found", "User doesn't hold this role.", 404)
         audit(request.user, "role.revoked", target, request, role=role.slug)
         return Response(status=204)
+
+
+class StaffOverviewView(APIView):
+    """Headline counts for the admin console. Each block appears only if the signed-in staff member holds the permission for it."""
+
+    @extend_schema(responses=dict)
+    def get(self, request):
+        perms = platform_permissions(request.user)
+        if not perms:
+            raise ApiError("forbidden", "You don't have permission to perform this action.", 403)
+        out: dict = {"roles": sorted(active_role_slugs(request.user)), "django_admin": bool(request.user.is_staff)}
+        if "accounts.view_users" in perms:
+            users = User.objects.all()
+            out["users"] = {"total": users.count(), "active": users.filter(status="ACTIVE").count(),
+                            "under_review": users.filter(status="UNDER_REVIEW").count(), "suspended": users.filter(status="SUSPENDED").count()}
+        if perms & {"trust.review_reports", "trust.resolve_conflicts", "products.verify_identity"}:
+            from apps.products.models import Product, ProductEvidence
+            from apps.trust.models import Appeal, IdentityConflict, SecurityReport
+            out["products"] = {"total": Product.objects.count(),
+                               "open_reports": SecurityReport.objects.filter(status__in=["SUBMITTED", "UNDER_REVIEW"]).count(),
+                               "open_appeals": Appeal.objects.filter(status="OPEN").count(),
+                               "open_conflicts": IdentityConflict.objects.filter(status="OPEN").count(),
+                               "evidence_waiting": ProductEvidence.objects.filter(status="SUBMITTED").count()}
+        if "organizations.review_verification" in perms or "organizations.view_all" in perms:
+            from apps.organizations.models import Organization
+            out["organizations"] = {"total": Organization.objects.count(), "pending": Organization.objects.filter(verification_status__in=["PENDING", "UNDER_REVIEW"]).count()}
+        if "roles.approve_requests" in perms:
+            out["role_requests_pending"] = RoleRequest.objects.filter(status="PENDING").count()
+        if "marketplace.moderate" in perms:
+            from apps.marketplace.models import Listing, ListingReport, OrderDispute
+            out["marketplace"] = {"active_listings": Listing.objects.filter(status="ACTIVE").count(),
+                                  "open_reports": ListingReport.objects.filter(status="OPEN").count(),
+                                  "open_disputes": OrderDispute.objects.filter(status="OPEN").count()}
+        return Response(out)

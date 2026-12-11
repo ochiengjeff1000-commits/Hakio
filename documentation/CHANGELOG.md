@@ -24,3 +24,10 @@ Created: backend app `ai` (Groq client, services, scam-signal rules, translation
 tests `test_ai.py` + `tests/fake_ai.py` (test only); frontend `i18n/` (provider, 6 hand-written bundles, extractor), `LanguageSwitcher`, `AIBits`, `Scan`, `Staff` AI aids, web manifest; `AI_AND_LANGUAGES.md`.
 Modified: language list (9 -> 51), profile language field length, landing/dashboard/auth/marketplace/passport pages (translatable), verification-code email templates, marketplace publish/message hooks,
 moderation queue (risk signals), settings/env examples. All earlier tests still pass. Deleted: none. Totals: backend 268 tests, frontend 91 tests.
+
+## Dark/light theme, live chat, admin overview, full translation sweep
+- Light/Dark toggle (remembered, follows system by default). Decorative arrows, glyphs and nav icons removed. Remote images replaced by local optimised ones (production CSP blocks remote images).
+- Chat polls every 3 s (list every 8 s), optimistic send, retry, "Seen", unread badge; reads have their own throttle so polling cannot lock you out.
+- Admin console renamed and given an Overview tab; `make_admin` command; "Back to home page" link in the app.
+- ~470 more strings wrapped in `t()`. Hand-written bundles keep priority; new text is filled from the server's cached AI translation (`python manage.py translate_locales --lang sw fr es pt ar hi`).
+- nginx upload limit raised to 6 MB to match the app's 5 MB file limit.

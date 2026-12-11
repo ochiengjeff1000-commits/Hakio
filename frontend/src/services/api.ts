@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import type { AuthPayload } from "../types";
 
 export class ApiError extends Error {
@@ -31,7 +32,7 @@ async function parse(res: Response) {
   try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON error page */ }
   if (!res.ok) {
     const e = data?.error;
-    throw new ApiError(res.status, e?.code ?? "error", e?.message ?? "Something went wrong. Please try again.", e?.details ?? {});
+    throw new ApiError(res.status, e?.code ?? "error", e?.message ?? tr("Something went wrong. Please try again."), e?.details ?? {});
   }
   return data;
 }
@@ -73,7 +74,7 @@ export async function requestBlob(path: string): Promise<Blob> {
   const send = () => fetch(`${BASE}${path}`, { credentials: "include", headers: { "X-HAKIO-Client": "web", ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) } });
   let res = await send();
   if (res.status === 401 && (await refreshSession())) res = await send();
-  if (!res.ok) throw new ApiError(res.status, "error", "We couldn't open that file.");
+  if (!res.ok) throw new ApiError(res.status, "error", tr("We couldn't open that file."));
   return res.blob();
 }
 

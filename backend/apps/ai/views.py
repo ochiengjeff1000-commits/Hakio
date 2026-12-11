@@ -135,6 +135,16 @@ class BundleView(_Open):
             raise ApiError("not_found", "Unknown language.", 404)
         b = TranslationBundle.objects.filter(language=lang).first()
         if b:
+            missing = [k for k in svc.english_catalog() if k not in b.strings]
+            if missing and settings.AI_ALLOW_RUNTIME_TRANSLATION and svc.configured() and cache.add(f"i18n-lock:{lang}", 1, timeout=120):
+                try:  # the app gained new text since this bundle was made: translate only the gap
+                    b.strings = {**b.strings, **svc.translate_bundle(lang, only=set(missing))}
+                    b.source_hash = svc.catalog_hash()
+                    b.save()
+                except Exception:  # keep serving what we have; English fills the rest
+                    pass
+                finally:
+                    cache.delete(f"i18n-lock:{lang}")
             return Response({"language": lang, "strings": b.strings, "machine_translated": not b.reviewed})
         today = f"i18n-gen:{timezone.localdate()}"
         if not (settings.AI_ALLOW_RUNTIME_TRANSLATION and svc.configured()):

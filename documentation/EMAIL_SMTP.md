@@ -27,3 +27,18 @@ DEFAULT_FROM_EMAIL=HAKIO <no-reply@YOURDOMAIN.com>
 7. Failure behaviour: if SMTP fails during sign-up the account is created pending, the user sees "we couldn't send
    the email" with a Resend button, the failure is recorded (error text only, never the code), and the undelivered
    code does not block an immediate retry.
+
+
+## Stop seeing the OTP in the terminal (local development)
+The terminal shows codes because `backend/.env` has `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend`. To send real email, set in `backend/.env`:
+
+```
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=mail.yourdomain.com        # cPanel > Email Accounts > Connect Devices
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=no-reply@yourdomain.com
+EMAIL_HOST_PASSWORD=<that mailbox's password>
+DEFAULT_FROM_EMAIL=HAKIO <no-reply@yourdomain.com>
+```
+Restart `runserver`, then check with `python manage.py send_test_email you@gmail.com`. A failed send is recorded in the admin under Email delivery records.

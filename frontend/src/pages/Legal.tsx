@@ -1,3 +1,4 @@
+import { useT } from "../i18n";
 type LegalKind = "terms" | "privacy";
 
 type LegalSection = {
@@ -255,7 +256,7 @@ const privacySections: LegalSection[] = [
   }
 ];
 
-export function Legal({ kind }: { kind: LegalKind }) {
+export function Legal({ kind }: { kind: LegalKind }) { const t = useT();
   const isTerms = kind === "terms";
   const title = isTerms ? "Terms of Service" : "Privacy Policy";
   const sections = isTerms ? termsSections : privacySections;
@@ -265,13 +266,13 @@ export function Legal({ kind }: { kind: LegalKind }) {
     <main className="mx-auto w-full max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
       <header className="mb-8 border-b border-gray-200 pb-6">
         <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-emerald-700">
-          HAKIO Legal
+          {t("HAKIO Legal")}
         </p>
         <h1 className="text-3xl font-extrabold tracking-tight text-navy-900 sm:text-4xl">
           {title}
         </h1>
         <p className="mt-3 text-sm text-gray-500">
-          Effective date: {effectiveDate}
+          {t("Effective date:")} {effectiveDate}
         </p>
       </header>
 
@@ -298,7 +299,7 @@ export function Legal({ kind }: { kind: LegalKind }) {
       </div>
 
       <footer className="mt-12 border-t border-gray-200 pt-5 text-sm text-gray-500">
-        HAKIO · {title}
+        {t("HAKIO ·")} {title}
       </footer>
     </main>
   );

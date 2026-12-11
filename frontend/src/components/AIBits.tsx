@@ -114,7 +114,7 @@ export function SupportChat({ lang }: { lang: string }) {
   return (
     <div className="pointer-events-none fixed inset-0 z-[60]">
       {open && (
-        <section role="dialog" aria-label="HAKIO AI assistant" aria-modal="false"
+        <section role="dialog" aria-label={t("HAKIO AI assistant")} aria-modal="false"
           className="pointer-events-auto fixed bottom-24 right-4 flex max-h-[min(650px,calc(100dvh-7rem))] w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-blue-200/70 bg-white shadow-[0_24px_80px_rgba(7,25,58,.28)] sm:bottom-28 sm:right-6">
           <header className="relative flex items-center gap-3 bg-gradient-to-r from-[#071a3d] via-[#0b3470] to-[#0754a5] px-4 py-3.5 text-white">
             <span className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-cyan-300 via-white/40 to-orange-400" />
@@ -122,15 +122,15 @@ export function SupportChat({ lang }: { lang: string }) {
               <img src="/hakio-ai-mascot.webp" alt="" className="h-12 w-12 object-contain" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-extrabold tracking-wide">HAKIO <span className="text-orange-300">AI</span></p>
+              <p className="font-extrabold tracking-wide">{t("HAKIO")} <span className="text-orange-300">{t("AI")}</span></p>
               <p className="mt-0.5 flex items-center gap-1.5 text-xs text-blue-100"><span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,.8)]" />{t("Your intelligent assistant")}</p>
             </div>
-            <button type="button" onClick={() => setOpen(false)} aria-label={t("Close assistant")} className="rounded-lg p-2 text-white/80 transition hover:bg-white/10 hover:text-white">×</button>
+            <button type="button" onClick={() => setOpen(false)} aria-label={t("Close assistant")} className="rounded-lg p-2 text-white/80 transition hover:bg-white/10 hover:text-white">{t("×")}</button>
           </header>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-slate-50 to-white p-4 text-sm" aria-live="polite">
             {log.length === 0 && (
               <div className="flex gap-2.5">
-                <img src="/hakio-ai-mascot.webp" alt="HAKIO AI" className="h-9 w-9 shrink-0 rounded-xl bg-blue-50 object-contain p-0.5" />
+                <img src="/hakio-ai-mascot.webp" alt={t("HAKIO AI")} className="h-9 w-9 shrink-0 rounded-xl bg-blue-50 object-contain p-0.5" />
                 <div className="rounded-2xl rounded-tl-sm border border-blue-100 bg-white p-3 shadow-sm">
                   <p className="font-bold text-navy-900">{t("Hello! I'm HAKIO AI.")}</p>
                   <p className="mt-1 leading-relaxed text-slate-600">{t("Ask me about products, verification, ownership, reports, the marketplace, or how to use HAKIO. I will guide you to the right place.")}</p>
@@ -168,9 +168,9 @@ export function SupportChat({ lang }: { lang: string }) {
           className="relative grid h-[76px] w-[76px] touch-none select-none place-items-center rounded-full border-2 border-white/90 bg-gradient-to-br from-[#071a3d] via-[#0754a5] to-[#0b3470] shadow-[0_8px_28px_rgba(0,73,160,.42)] transition-transform duration-200 hover:scale-105 active:scale-95">
           <span className="absolute -inset-1 rounded-full border border-cyan-300/70 opacity-70 transition group-hover:scale-110 group-hover:opacity-100" />
           <img src="/hakio-ai-mascot.webp" alt="" draggable={false} className="relative h-[68px] w-[68px] object-contain drop-shadow-[0_2px_8px_rgba(34,211,238,.35)]" />
-          <span className="absolute -right-1 -top-1 rounded-full border-2 border-white bg-orange-400 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-[#071a3d] shadow">AI</span>
+          <span className="absolute -right-1 -top-1 rounded-full border-2 border-white bg-orange-400 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-[#071a3d] shadow">{t("AI")}</span>
         </button>
-        <span className="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-blue-100 bg-white/95 px-2.5 py-1 text-[10px] font-bold text-[#0b3470] opacity-0 shadow transition group-hover:opacity-100">HAKIO AI · {t("Drag to move")}</span>
+        <span className="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-blue-100 bg-white/95 px-2.5 py-1 text-[10px] font-bold text-[#0b3470] opacity-0 shadow transition group-hover:opacity-100">{t("HAKIO AI ·")} {t("Drag to move")}</span>
       </div>
     </div>
   );

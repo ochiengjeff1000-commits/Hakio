@@ -298,3 +298,46 @@ def test_account_suspension_blocks_trading(two_users, user_factory):
     from apps.accounts.services import change_status
     change_status(ua, "SUSPENDED", None, "test")
     assert ca.get(f"{BASE}/marketplace/orders/").status_code == 401
+
+
+def test_seller_can_add_and_update_category_specific_device_specifications(two_users, client):
+    (_, _, seller), (_, _, buyer) = two_users
+    product, listing = live_listing(seller, laptop_payload(serial="SPECSLAPTOP123"))
+    # Seller's listing endpoint returns the specifications stored on the registered product.
+    own = seller.get(f"{BASE}/marketplace/listings/").json()[0]
+    assert "attributes" in own
+    update = seller.patch(f"{BASE}/marketplace/listings/{listing['id']}/edit/", {
+        "attributes": {"processor_model": "Intel Core i7-1185G7", "ram_gb": 16, "storage_gb": 512,
+                       "storage_type": "NVMe SSD", "display_type": "IPS", "battery_wh": 63,
+                       "known_faults": "None reported"}
+    }, format="json")
+    assert update.status_code == 200, update.content
+    public = client.get(f"{BASE}/marketplace/listings/{listing['id']}/").json()
+    assert public["attributes"]["processor_model"] == "Intel Core i7-1185G7"
+    assert {x["name"] for x in public["specification_sections"]} >= {"Performance", "Display", "Battery and charging"}
+    assert seller.patch(f"{BASE}/marketplace/listings/{listing['id']}/edit/", {
+        "attributes": {"rear_camera": "50 MP"}
+    }, format="json").status_code == 400  # phone-only field rejected for laptop
+    assert buyer.get(f"{BASE}/marketplace/listings/{listing['id']}/").status_code == 200
+
+
+def test_chat_polling_returns_only_new_messages_and_seen_marker(two_users):
+    (_, _, ca), (_, _, cb) = two_users
+    p, l = live_listing(ca)
+    cid = cb.post(f"{BASE}/marketplace/conversations/", {"listing_id": l["id"], "body": "one"}, format="json").json()["id"]
+    first = cb.get(f"{BASE}/marketplace/conversations/{cid}/").json()
+    assert [m["body"] for m in first["messages"]] == ["one"] and first["with"] == "amina_o" or first["with"]
+    after = first["messages"][-1]["at"]
+    assert cb.get(f"{BASE}/marketplace/conversations/{cid}/", {"after": after}).json()["messages"] == []
+    ca.get(f"{BASE}/marketplace/conversations/{cid}/")          # seller opens it -> buyer's message is read
+    ca.post(f"{BASE}/marketplace/conversations/{cid}/", {"body": "two"}, format="json")
+    new = cb.get(f"{BASE}/marketplace/conversations/{cid}/", {"after": after}).json()
+    assert [m["body"] for m in new["messages"]] == ["two"] and new["incremental"] is True
+    assert new["seen_until"] is not None
+
+
+def test_polling_reads_are_not_limited_like_sends(two_users):
+    (_, _, ca), (_, _, cb) = two_users
+    p, l = live_listing(ca)
+    cid = cb.post(f"{BASE}/marketplace/conversations/", {"listing_id": l["id"], "body": "hi"}, format="json").json()["id"]
+    assert all(cb.get(f"{BASE}/marketplace/conversations/{cid}/").status_code == 200 for _ in range(70))

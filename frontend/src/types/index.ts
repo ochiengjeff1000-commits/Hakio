@@ -48,12 +48,13 @@ export interface Passport {
 }
 export interface Listing {
   id: string; title: string; price: string; currency: string; condition: string; status: string; country: string; city: string; published_at: string | null;
-  category: string; brand: string; model: string; hakio_id: string; statuses: Statuses; photos: string[]; description?: string; attributes?: Record<string, string | number>;
+  category: string; brand: string; model: string; hakio_id: string; statuses: Statuses; photos: string[]; description?: string; attributes?: Record<string, string | number>; specification_sections?: { name: string; items: { key: string; label: string; value: string | number }[] }[];
   seller: { username: string; display_name: string; rating: { average: number | null; count: number } }; is_mine?: boolean; suspended_reason?: string; product_id?: string;
 }
 export interface OrderT {
   id: string; listing_id: string; title: string; hakio_id: string; price: string; currency: string; status: string; payment_mode: string; role: "buyer" | "seller";
   buyer: string; seller: string; cancel_reason: string; created_at: string; reviewed: boolean; serial_hint: { kind: string; masked: string }[];
+  payment?: { status: string; provider: string } | null; upfront_available?: boolean;
 }
 export interface TransferT { id: string; product_id: string; hakio_id: string; product: string; from: string | null; to: string | null; status: string; direction: "in" | "out"; note: string; expires_at: string; block_reason: string }
 export interface Plan { id: number; code: string; name: string; description: string; amount: string; currency: string; interval: string; max_org_products: number }

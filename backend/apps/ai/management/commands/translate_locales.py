@@ -21,8 +21,16 @@ class Command(BaseCommand):
             if code not in LANGUAGE_CODES:
                 self.stderr.write(f"skip {code}: unknown")
                 continue
-            if TranslationBundle.objects.filter(language=code).exists() and not force:
-                self.stdout.write(f"{code}: exists (use --force)")
+            existing = TranslationBundle.objects.filter(language=code).first()
+            if existing and not force:
+                missing = {k for k in svc.english_catalog() if k not in existing.strings}
+                if not missing:
+                    self.stdout.write(f"{code}: up to date (use --force to redo)")
+                    continue
+                existing.strings = {**existing.strings, **svc.translate_bundle(code, only=missing)}
+                existing.source_hash = svc.catalog_hash()
+                existing.save()
+                self.stdout.write(self.style.SUCCESS(f"{code}: added {len(missing)} new strings"))
                 continue
             strings = svc.translate_bundle(code)
             TranslationBundle.objects.update_or_create(language=code, defaults={"strings": strings, "source_hash": svc.catalog_hash(), "reviewed": False})
