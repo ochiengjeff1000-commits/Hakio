@@ -149,6 +149,9 @@ def listing_dict(l, detail=False, viewer=None):
         d["is_mine"] = True
         d["suspended_reason"] = l.suspended_reason
         d["product_id"] = str(p.id)
+        d["payout_phone"] = l.payout_phone
+        cur = svc.current_ownership(p)
+        d["ownership_verification_required"] = settings.MARKETPLACE_REQUIRE_VERIFIED_OWNERSHIP and (not cur or cur.status != "VERIFIED")
     return d
 
 
@@ -161,6 +164,7 @@ class ListingIn(serializers.Serializer):
     condition = serializers.ChoiceField(choices=Condition.choices, required=False)
     country = serializers.CharField(max_length=2)
     city = serializers.CharField(required=False, allow_blank=True, max_length=80)
+    payout_phone = serializers.CharField(required=False, allow_blank=True, max_length=20)
     attributes = serializers.DictField(required=False)
 
     def validate_country(self, v):
@@ -174,6 +178,20 @@ class ListingIn(serializers.Serializer):
         if v not in settings.MARKETPLACE_CURRENCIES:
             raise serializers.ValidationError("Unsupported currency.")
         return v
+
+    def validate_payout_phone(self, v):
+        digits = "".join(ch for ch in v if ch.isdigit())
+        if not digits:
+            if not v.strip():
+                return ""
+            raise serializers.ValidationError("Enter a Kenyan M-Pesa number, e.g. 0712 345 678.")
+        if digits.startswith("0") and len(digits) == 10:
+            digits = "254" + digits[1:]
+        elif digits.startswith(("7", "1")) and len(digits) == 9:
+            digits = "254" + digits
+        if not digits.startswith("254") or len(digits) != 12:
+            raise serializers.ValidationError("Enter a Kenyan M-Pesa number, e.g. 0712 345 678.")
+        return digits
 
 
 class SellerProfileView(APIView):
@@ -228,6 +246,8 @@ class BrowseView(APIView):
     @extend_schema(responses=dict)
     def get(self, request):
         qs = Listing.objects.filter(status="ACTIVE").exclude(product__security_status__in=["UNDER_REVIEW", "REPORTED_LOST", "REPORTED_STOLEN", "THEFT_CONFIRMED", "DISPUTED"])
+        if settings.MARKETPLACE_REQUIRE_VERIFIED_OWNERSHIP:
+            qs = qs.filter(product__ownerships__is_current=True, product__ownerships__status="VERIFIED")
         q = request.query_params
         if q.get("category") in ("LAPTOP", "SMARTPHONE"):
             qs = qs.filter(product__model__category=q["category"])
@@ -265,6 +285,10 @@ class ListingDetailPublicView(APIView):
         mine = l and request.user.is_authenticated and l.seller_id == request.user.pk
         if not l or (l.status not in ("ACTIVE", "RESERVED", "SOLD") and not mine) or (l.product.is_blocked and not mine):
             raise ApiError("not_found", "Listing not found.", 404)
+        if l.status == "ACTIVE" and settings.MARKETPLACE_REQUIRE_VERIFIED_OWNERSHIP:
+            cur = svc.current_ownership(l.product)
+            if (not cur or cur.status != "VERIFIED") and not mine:
+                raise ApiError("not_found", "Listing not found.", 404)
         return Response(listing_dict(l, detail=True, viewer=request.user))
 
 
@@ -408,7 +432,8 @@ class BuyNowView(APIView):
 
 def _latest_payment(o):
     p = o.payments.order_by("-created_at").first()
-    return {"status": p.status, "provider": p.provider} if p else None
+    return {"status": p.status, "provider": p.provider, "seller_payout_status": p.seller_payout_status,
+            "seller_payout_failure_reason": p.seller_payout_failure_reason} if p else None
 
 
 def order_dict(o, user):
@@ -416,7 +441,7 @@ def order_dict(o, user):
             "status": o.status, "payment_mode": o.payment_mode, "role": "buyer" if o.buyer_id == user.pk else "seller", "buyer": o.buyer.username, "seller": o.seller.username,
             "cancel_reason": o.cancel_reason, "created_at": o.created_at, "payment_confirmed_at": o.payment_confirmed_at, "handed_over_at": o.handed_over_at,
             "completed_at": o.completed_at, "reviewed": o.reviews.filter(reviewer=user).exists(),
-            "payment": _latest_payment(o), "upfront_available": svc.upfront_available(o.currency),
+            "payment": _latest_payment(o), "upfront_available": svc.upfront_available(o.currency, o.listing.payout_phone, o.price),
             "serial_hint": [{"kind": i.kind, "masked": "•" * max(len(i.value) - 4, 0) + i.value[-4:]} for i in o.product.identifiers.all()]}
 
 

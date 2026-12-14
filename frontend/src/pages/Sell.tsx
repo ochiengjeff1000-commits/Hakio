@@ -35,6 +35,10 @@ const LAPTOP_FIELDS = [
 
 type SpecField = readonly [string, string];
 type SpecGroup = readonly [string, readonly SpecField[]][];
+function specLabels(category: string) {
+  const groups = (category === "SMARTPHONE" ? PHONE_FIELDS : LAPTOP_FIELDS) as unknown as SpecGroup;
+  return Object.fromEntries(groups.flatMap(([, fields]) => fields.map(([key, label]) => [key, label])));
+}
 function SpecificationEditor({ category, value, onChange }: { category: string; value: Record<string, string>; onChange: (v: Record<string, string>) => void }) { const t = useT();
   const groups = (category === "SMARTPHONE" ? PHONE_FIELDS : LAPTOP_FIELDS) as unknown as SpecGroup;
   return <details className="rounded-xl border border-line bg-slate-50 p-4">
@@ -62,6 +66,7 @@ const REASONS: Record<string, string> = {
   no_seller_profile: tt("Create your seller profile first."), not_current_owner: tt("You aren't the current owner."), account_not_active: tt("Your account isn't active."),
   open_identity_conflict: tt("Someone else has claimed this device's identifier; HAKIO is reviewing."), identity_rejected: tt("This product's identity was rejected on review."),
   identity_not_verified: tt("This marketplace requires HAKIO-verified identity."), transfer_pending: tt("A transfer is pending for this product."), already_listed: tt("It's already listed."),
+  ownership_not_verified: tt("Staff must verify your purchase or ownership evidence before this product can be listed or transferred."),
   order_in_progress: tt("An order is in progress."),
 };
 const why = (r: string) => (REASONS[r] ? tr(REASONS[r]) : null) ?? (r.startsWith("security_status_") ? tr("Its security status is unresolved, so it can't be sold right now.") : r);
@@ -78,15 +83,39 @@ function NewListing({ products, preset, onDone }: { products: ProductSummary[]; 
   const ai = useAIStatus();
   const [drafting, setDrafting] = useState(false);
   const { meta } = useMeta();
-  const [f, setF] = useState({ product_id: preset, title: "", description: "", price: "", currency: "KES", country: "KE", city: "" });
+  const [f, setF] = useState({ product_id: preset, title: "", description: "", price: "", currency: "KES", country: "KE", city: "", payout_phone: "" });
   const [specs, setSpecs] = useState<Record<string, string>>({});
+  const [specSuggestions, setSpecSuggestions] = useState<Record<string, string> | null>(null);
+  const [specSuggestionNote, setSpecSuggestionNote] = useState("");
+  const [specSuggestionError, setSpecSuggestionError] = useState("");
+  const [suggestingSpecs, setSuggestingSpecs] = useState(false);
   const selectedProduct = products.find((p) => p.id === f.product_id);
   useEffect(() => { if (selectedProduct) setSpecs((old) => ({ ...selectedProduct.attributes, ...old } as Record<string, string>)); }, [selectedProduct?.id]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [blockers, setBlockers] = useState<string[]>([]);
   const [msg, setMsg] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
-  const pick = async (id: string) => { setF({ ...f, product_id: id }); const chosen = products.find((p) => p.id === id); setSpecs(Object.fromEntries(Object.entries(chosen?.attributes ?? {}).map(([k,v]) => [k, String(v)]))); setBlockers([]); if (id) try { const r = await api.get(`/marketplace/products/${id}/eligibility/`); setBlockers(r.reasons.filter((x: string) => x !== "already_listed")); } catch { /* shown on submit */ } };
+  async function suggestSpecs() {
+    if (!f.product_id || suggestingSpecs) return;
+    setSuggestingSpecs(true); setSpecSuggestionError(""); setSpecSuggestions(null);
+    try {
+      const result = await api.post<{ suggestions: Record<string, string>; note: string }>("/ai/spec-suggestions/", { product_id: f.product_id });
+      setSpecSuggestions(result.suggestions); setSpecSuggestionNote(result.note);
+    } catch (x) { setSpecSuggestionError(errMsg(x)); }
+    finally { setSuggestingSpecs(false); }
+  }
+  function applySuggestion(key: string) {
+    if (!specSuggestions) return;
+    setSpecs((current) => ({ ...current, [key]: specSuggestions[key] }));
+    setSpecSuggestions((current) => { if (!current) return current; const next = { ...current }; delete next[key]; return next; });
+  }
+  function applyBlankSuggestions() {
+    if (!specSuggestions) return;
+    const blank = Object.fromEntries(Object.entries(specSuggestions).filter(([key]) => !specs[key]?.trim()));
+    setSpecs((current) => ({ ...current, ...blank }));
+    setSpecSuggestions((current) => current ? Object.fromEntries(Object.entries(current).filter(([key]) => specs[key]?.trim())) : current);
+  }
+  const pick = async (id: string) => { setF({ ...f, product_id: id }); const chosen = products.find((p) => p.id === id); setSpecs(Object.fromEntries(Object.entries(chosen?.attributes ?? {}).map(([k,v]) => [k, String(v)]))); setSpecSuggestions(null); setSpecSuggestionError(""); setBlockers([]); if (id) try { const r = await api.get(`/marketplace/products/${id}/eligibility/`); setBlockers(r.reasons.filter((x: string) => x !== "already_listed")); } catch { /* shown on submit */ } };
   async function draft() { setDrafting(true); setMsg(""); try { const r = await api.post("/ai/listing-draft/", { product_id: f.product_id }); setF((x) => ({ ...x, title: r.title, description: r.description })); } catch (x) { setMsg(errMsg(x)); } finally { setDrafting(false); } }
   async function submit(e: FormEvent) {
     e.preventDefault(); setMsg(""); setErrors({});
@@ -102,9 +131,28 @@ function NewListing({ products, preset, onDone }: { products: ProductSummary[]; 
         {ai?.features?.listing_draft && f.product_id && <div className="rounded-lg border border-line bg-navy-50 p-3 text-sm"><Button type="button" variant="secondary" loading={drafting} onClick={draft}>{t("Draft with AI")}</Button><p className="mt-1 text-xs text-muted">{t("AI writes a draft from your product's details. It never claims the device is genuine or verified. Check everything before publishing.")}</p></div>}
         <TextField label={t("Title")} value={f.title} onChange={set("title")} error={errors.title} />
         <TextField label={t("Description")} value={f.description} onChange={set("description")} error={errors.description} hint={t("Condition details, what's included. At least 20 characters.")} />
-        {selectedProduct && <SpecificationEditor category={selectedProduct.category} value={specs} onChange={setSpecs} />}
+        {selectedProduct && <div className="space-y-3">
+          {ai?.configured && <div className="rounded-xl border border-line bg-slate-50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><p className="text-sm font-semibold text-navy-900">{t("AI spec suggestions")}</p><p className="mt-1 text-xs text-muted">{t("Review every suggestion for the exact model and variant. Nothing is added until you choose to use it.")}</p></div>
+              <Button type="button" variant="secondary" loading={suggestingSpecs} onClick={suggestSpecs}>{t("Suggest specs")}</Button>
+            </div>
+            {specSuggestionError && <div className="mt-3"><Alert kind="error">{specSuggestionError}</Alert></div>}
+            {specSuggestions && <div className="mt-3 space-y-3">
+              <p className="text-xs text-amber-800">{t(specSuggestionNote)}</p>
+              {Object.keys(specSuggestions).length === 0 ? <p className="text-sm text-muted">{t("No additional confident suggestions were returned. You can still enter your own specs below.")}</p> : <>
+                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-navy-800">{t("Suggestions for your review")}</p><Button type="button" variant="ghost" onClick={applyBlankSuggestions}>{t("Use suggestions in blank fields")}</Button></div>
+                <ul className="space-y-2">{Object.entries(specSuggestions).map(([key, value]) => <li key={key} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-sm">
+                  <span><span className="font-semibold">{t(specLabels(selectedProduct.category)[key] ?? key)}:</span> {value}</span><Button type="button" variant="secondary" onClick={() => applySuggestion(key)}>{t("Use suggestion")}</Button>
+                </li>)}</ul>
+              </>}
+            </div>}
+          </div>}
+          <SpecificationEditor category={selectedProduct.category} value={specs} onChange={setSpecs} />
+        </div>}
         <div className="grid gap-4 sm:grid-cols-4"><TextField label={t("Price")} inputMode="decimal" value={f.price} onChange={set("price")} error={errors.price} /><SelectField label={t("Currency")} value={f.currency} onChange={set("currency")} options={["KES", "USD", "EUR", "GBP", "UGX", "TZS", "NGN", "ZAR"].map((c) => ({ value: c, label: c }))} error={errors.currency} />
           <SelectField label={t("Country")} value={f.country} onChange={set("country")} options={meta.countries.map((c) => ({ value: c.code, label: c.name }))} error={errors.country} /><TextField label={t("City")} optional value={f.city} onChange={set("city")} /></div>
+        <TextField label={t("Seller M-Pesa payout number")} type="tel" inputMode="tel" required value={f.payout_phone} onChange={set("payout_phone")} error={errors.payout_phone} hint={t("Enter the seller's M-Pesa number. It is private and used only for sale payouts.")} />
         <Button type="submit">{t("Save draft")}</Button>
       </form>
     </Card>
@@ -121,6 +169,7 @@ function MyListing({ l, reload }: { l: Listing; reload: () => void }) { const t 
   return (
     <li className="rounded-xl border border-line bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2"><div><Link to={`/marketplace/${l.id}`} className="font-bold text-navy-900 underline-offset-2 hover:underline">{l.title}</Link><p className="text-sm text-muted">{money(l.price, l.currency)} · {l.photos.length} {t("photo(s)")}</p></div><StatusBadge status={l.status === "ACTIVE" ? "ACTIVE" : l.status === "SUSPENDED" ? "SUSPENDED" : l.status === "SOLD" ? "VERIFIED" : "NOT_STARTED"} /></div>
+      {l.ownership_verification_required && <div className="mt-3"><Alert kind="warning">{t("Buyers cannot purchase this listing until HAKIO staff verify ownership evidence.")} {l.product_id && <Link to={`/app/products/${l.product_id}`} className="font-semibold underline">{t("Open product evidence")}</Link>}</Alert></div>}
       {l.status === "SUSPENDED" && <p className="mt-2 text-sm text-amber-800">{t("Suspended:")} {l.suspended_reason === "moderation" ? "removed by a moderator." : "the product's security status needs review. Republish once it's resolved."}</p>}
       {msg && <div className="mt-2"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
       {editingSpecs && <div className="mt-4"><SpecificationEditor category={l.category} value={specs} onChange={setSpecs} /><div className="mt-3 flex gap-2"><Button onClick={saveSpecs}>{t("Save specifications")}</Button><Button variant="secondary" onClick={() => setEditingSpecs(false)}>{t("Cancel")}</Button></div></div>}

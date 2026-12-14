@@ -1,11 +1,26 @@
 import { Link } from "react-router-dom";
-import { Alert, Card, PageHeader, StatusBadge } from "../components/ui";
+import { Alert, Card, PageHeader, Spinner, StatusBadge } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useT } from "../i18n";
+import { useFetch } from "../hooks/useFetch";
+
+type SummaryAction = { kind: string; count: number };
+type AccountSummary = { summary: string; ai_generated: boolean; actions: SummaryAction[]; waiting_for_other_people: number };
+
+const ACTION_LABELS: Record<string, string> = {
+  buyer_payment: "Orders waiting for your payment",
+  buyer_collection: "Paid orders to arrange collection for",
+  buyer_receipt: "Handed-over devices to check and confirm",
+  seller_payment: "Delivery orders where you need to confirm payment received",
+  seller_handover: "Paid orders to hand over",
+  incoming_offers: "Offers waiting for your response",
+  disputes: "Disputed orders to review",
+};
 
 export default function Dashboard() {
   const { user } = useAuth();
   const t = useT();
+  const assistantSummary = useFetch<AccountSummary>("/ai/account-summary/");
   if (!user) return null;
   const orgNeedsVerification = user.organizations.filter((o) => o.verification_status === "NOT_STARTED" || o.verification_status === "REJECTED");
   return (
@@ -18,6 +33,18 @@ export default function Dashboard() {
       </section>
       <PageHeader title={t("Your account overview")}>{t("Manage your devices, identity and activity from one place.")}</PageHeader>
       {user.status === "UNDER_REVIEW" && <div className="mb-4"><Alert kind="warning" title={t("Your account is under review")}>{t("You can view your details, but changes to organizations and roles are paused until the review ends.")}</Alert></div>}
+      <Card title={t("Your assistant summary")} description={t("A private summary of orders and offers that may need your attention.")}>
+        {assistantSummary.loading && !assistantSummary.data ? <Spinner small label={t("Loading your summary")} /> : assistantSummary.data ? <>
+          <p className="text-sm leading-6 text-navy-900">{assistantSummary.data.summary}</p>
+          {assistantSummary.data.actions.length > 0 && <ul className="mt-4 space-y-2">
+            {assistantSummary.data.actions.map((action) => <li key={action.kind} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-navy-50 px-3 py-2 text-sm">
+              <span>{t(ACTION_LABELS[action.kind] ?? "Marketplace items to check", { count: action.count })}</span>
+              <Link to="/app/orders" className="font-semibold text-hakio-blue-dark underline">{t("Open orders")}</Link>
+            </li>)}
+          </ul>}
+          {assistantSummary.data.waiting_for_other_people > 0 && <p className="mt-3 text-xs text-muted">{t("You are waiting for a response on {count} offer(s).", { count: assistantSummary.data.waiting_for_other_people })}</p>}
+        </> : <p className="text-sm text-muted">{t("Your order summary is temporarily unavailable.")} <Link to="/app/orders" className="font-semibold text-hakio-blue-dark underline">{t("Open orders")}</Link></p>}
+      </Card>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Card title={t("Account")}><dl className="space-y-3 text-sm">
           <div className="flex justify-between gap-3"><dt className="text-muted">{t("Status")}</dt><dd><StatusBadge status={user.status} /></dd></div>

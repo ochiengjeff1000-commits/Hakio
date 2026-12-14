@@ -259,6 +259,8 @@ TRANSFER_EXPIRY_DAYS = env.int("TRANSFER_EXPIRY_DAYS", default=7)
 MARKETPLACE_CURRENCIES = env.list("MARKETPLACE_CURRENCIES", default=["KES", "USD", "EUR", "GBP", "UGX", "TZS", "NGN", "ZAR"])
 # Require staff-verified product identity before a listing can go live (default: off, badges show the status).
 LISTING_REQUIRES_VERIFIED_IDENTITY = env.bool("LISTING_REQUIRES_VERIFIED_IDENTITY", default=False)
+# Prevent unverified ownership claims from being sold or transferred through HAKIO.
+MARKETPLACE_REQUIRE_VERIFIED_OWNERSHIP = env.bool("MARKETPLACE_REQUIRE_VERIFIED_OWNERSHIP", default=True)
 # Pay-through-HAKIO for marketplace orders would mean HAKIO receives buyers' money. Leave False unless you hold the
 # licence/partner arrangement described in documentation/PAYMENTS.md. Default flow: buyer pays seller directly.
 MARKETPLACE_ONPLATFORM_PAYMENTS = env.bool("MARKETPLACE_ONPLATFORM_PAYMENTS", default=False)
@@ -266,7 +268,10 @@ MARKETPLACE_ONPLATFORM_PAYMENTS = env.bool("MARKETPLACE_ONPLATFORM_PAYMENTS", de
 # --- Payment providers (all optional; a provider is enabled only when its credentials are present) -------------
 PUBLIC_API_URL = env("PUBLIC_API_URL", default="")  # e.g. https://app.YOURDOMAIN.com  (used to build provider callback URLs)
 PAYMENT_PROVIDER_CLASSES = env.list("PAYMENT_PROVIDER_CLASSES", default=[
-    "apps.payments.providers.MpesaDarajaProvider", "apps.payments.providers.StripeProvider"])
+    "apps.payments.providers.IntaSendProvider", "apps.payments.providers.MpesaDarajaProvider", "apps.payments.providers.StripeProvider"])
+INTASEND_SECRET_KEY = env("INTASEND_SECRET_KEY", default="")
+# Requires an IntaSend wallet enabled for MPESA-B2C disbursements.
+INTASEND_AUTO_PAYOUTS = env.bool("INTASEND_AUTO_PAYOUTS", default=False)
 MPESA_ENV = env("MPESA_ENV", default="sandbox")  # sandbox | production
 MPESA_CONSUMER_KEY = env("MPESA_CONSUMER_KEY", default="")
 MPESA_CONSUMER_SECRET = env("MPESA_CONSUMER_SECRET", default="")

@@ -142,6 +142,94 @@ class MpesaDarajaProvider(BaseProvider):
         return {"status": "succeeded" if str(data["ResultCode"]) == "0" else "failed", "reason": data.get("ResultDesc", "")}
 
 
+class IntaSendProvider(BaseProvider):
+    """IntaSend M-Pesa STK collections and MPESA-B2C seller payouts."""
+
+    code = "intasend"
+    label = "M-Pesa (IntaSend)"
+    currencies = {"KES"}
+    needs_phone = True
+    API = "https://api.intasend.com/api/v1"
+
+    def is_configured(self) -> bool:
+        return bool(settings.INTASEND_SECRET_KEY)
+
+    def _request(self, path, payload):
+        try:
+            r = _post(f"{self.API}{path}", json=payload,
+                      headers={"Authorization": f"Bearer {settings.INTASEND_SECRET_KEY}", "Content-Type": "application/json"})
+        except ProviderError:
+            raise
+        try:
+            data = r.json() if r.content else {}
+        except ValueError:
+            data = {}
+        if r.status_code not in (200, 201):
+            detail = data.get("detail") or data.get("message") or data.get("error") or "IntaSend rejected the request."
+            raise ProviderError(str(detail)[:250])
+        return data
+
+    @staticmethod
+    def normalize_phone(phone):
+        p = "".join(ch for ch in (phone or "") if ch.isdigit())
+        if p.startswith("0") and len(p) == 10:
+            p = "254" + p[1:]
+        elif (p.startswith("7") or p.startswith("1")) and len(p) == 9:
+            p = "254" + p
+        if not (p.startswith("254") and len(p) == 12):
+            raise ApiError("validation_error", "Enter a Kenyan M-Pesa number, e.g. 0712 345 678.", 400, {"phone": ["Enter a Kenyan M-Pesa number."]})
+        return p
+
+    def initiate(self, payment, *, phone=None, return_url=None) -> ProviderResult:
+        msisdn = self.normalize_phone(phone)
+        data = self._request("/payment/mpesa-stk-push/", {
+            "amount": str(payment.amount), "phone_number": msisdn, "api_ref": f"hakio-{payment.id.hex}",
+        })
+        invoice = data.get("invoice") if isinstance(data.get("invoice"), dict) else data
+        reference = invoice.get("invoice_id") or data.get("invoice_id")
+        if not reference:
+            raise ProviderError("IntaSend did not return a payment invoice reference.")
+        payment.phone_last4 = msisdn[-4:]
+        return ProviderResult(reference=str(reference), message="Check your phone and enter your M-Pesa PIN to approve the payment.")
+
+    def verify(self, payment) -> dict | None:
+        data = self._request("/payment/status/", {"invoice_id": payment.provider_reference})
+        invoice = data.get("invoice") if isinstance(data.get("invoice"), dict) else data
+        state = str(invoice.get("state") or "").upper()
+        status = "succeeded" if state == "COMPLETE" else "failed" if state in {"FAILED", "CANCELED"} else "pending"
+        return {"status": status, "amount": invoice.get("value"), "receipt": invoice.get("provider_ref", ""),
+                "reason": invoice.get("failed_reason") or state, "clearing_status": str(invoice.get("clearing_status") or "").upper()}
+
+    def send_seller_payout(self, payment, phone) -> dict:
+        account = self.normalize_phone(phone)
+        data = self._request("/send-money/initiate/", {
+            "currency": "KES", "country": "KE", "provider": "MPESA-B2C", "requires_approval": "NO",
+            "batch_reference": f"hakio-{payment.id.hex}",
+            "transactions": [{"account": account, "amount": str(payment.amount), "narrative": "HAKIO marketplace sale",
+                              "idempotency_key": f"hakio-payout-{payment.id.hex}"}],
+        })
+        tracking = data.get("tracking_id")
+        if not tracking:
+            raise ProviderError("IntaSend did not return a payout tracking reference.")
+        return {"tracking_id": str(tracking), "file_id": str(data.get("file_id") or ""), "status_code": str(data.get("status_code") or "")}
+
+    def verify_seller_payout(self, tracking_id) -> dict | None:
+        data = self._request("/send-money/status/", {"tracking_id": tracking_id})
+        items = data.get("transactions") or []
+        batch_code = str(data.get("status_code") or "").upper()
+        codes = {str(item.get("status_code") or "").upper() for item in items if isinstance(item, dict)}
+        if batch_code in {"BF102", "BF105", "BF107", "BE111"}:
+            status = "failed"
+        elif "TS100" in codes and not (codes - {"TS100"}):
+            status = "succeeded"
+        elif codes & {"TF103", "TF105", "TF106", "TC108"}:
+            status = "failed"
+        else:
+            status = "pending"
+        receipt = next((str(item.get("provider_reference") or "") for item in items if item.get("provider_reference")), "")
+        return {"status": status, "receipt": receipt, "reason": str(data.get("status") or data.get("status_code") or "")}
+
+
 class StripeProvider(BaseProvider):
     """Stripe Checkout (hosted page) for international cards. Webhook signature is verified (HMAC-SHA256)."""
 

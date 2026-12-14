@@ -56,6 +56,9 @@ def create_transfer(product, from_user, to_user, note="", order=None) -> Ownersh
     cur = current_ownership(product)
     if not cur or not _owner_ok(from_user, product):
         raise ApiError("forbidden", "Only the current owner can transfer this product.", 403)
+    if settings.MARKETPLACE_REQUIRE_VERIFIED_OWNERSHIP and cur.status != "VERIFIED":
+        raise ApiError("transfer_blocked", "Ownership evidence must be verified before this product can be transferred.", 409,
+                       {"reason": "ownership_not_verified"})
     if to_user.pk == from_user.pk:
         raise ApiError("validation_error", "Choose someone other than yourself.", 400)
     if to_user.status != "ACTIVE":
@@ -109,6 +112,10 @@ def accept_transfer(t: OwnershipTransfer, by_user, via_order=False):
         elif not cur or (cur.owner_user_id != t.from_user_id and not (cur.owner_org_id and cur.owner_org_id == t.from_org_id)):
             _block(t, "owner_changed")
             blocked = ApiError("transfer_blocked", "The sender no longer owns this product.", 409)
+        elif settings.MARKETPLACE_REQUIRE_VERIFIED_OWNERSHIP and cur.status != "VERIFIED":
+            _block(t, "ownership_not_verified")
+            blocked = ApiError("transfer_blocked", "Ownership evidence must be verified before this product can be transferred.", 409,
+                               {"reason": "ownership_not_verified"})
         else:
             cur.is_current, cur.status, cur.ended_at = False, OwnershipRecord.Status.ENDED, timezone.now()
             cur.save(update_fields=["is_current", "status", "ended_at"])

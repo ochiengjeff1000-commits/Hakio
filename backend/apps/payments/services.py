@@ -57,6 +57,10 @@ def start_order_payment(user, order, provider_code, idempotency_key, phone=None,
         raise ApiError("onplatform_payments_disabled", "This order is paid directly to the seller, not through HAKIO.", 403)
     if order.buyer_id != user.pk or order.status != "AWAITING_PAYMENT":
         raise ApiError("not_found", "Order not found.", 404)
+    if provider_code != "intasend":
+        raise ApiError("validation_error", "Marketplace M-Pesa payments must use IntaSend so the seller payout can be tracked.", 400)
+    if not settings.INTASEND_AUTO_PAYOUTS or not order.listing.payout_phone:
+        raise ApiError("onplatform_payments_disabled", "This listing isn't configured for automatic M-Pesa seller payouts.", 403)
     existing = Payment.objects.filter(payer=user, idempotency_key=idempotency_key).first()
     if existing:
         return existing
@@ -84,6 +88,79 @@ def _fulfil(payment):
             o.status, o.payment_confirmed_at = "PAYMENT_CONFIRMED", timezone.now()
             o.save(update_fields=["status", "payment_confirmed_at"])
             notify(o.seller, "marketplace", "Buyer paid through HAKIO", "Arrange handover, then report it in the order.", email=True)
+        if payment.provider == "intasend" and payment.seller_payout_status != "PAID":
+            payment.seller_payout_status = payment.seller_payout_status or "QUEUED"
+            payment.save(update_fields=["seller_payout_status", "updated_at"])
+            transaction.on_commit(lambda payment_id=payment.pk: initiate_seller_payout(payment_id))
+
+
+def initiate_seller_payout(payment_id):
+    """Start one idempotent IntaSend B2C payout after the collection is provider-confirmed."""
+    if not settings.INTASEND_AUTO_PAYOUTS:
+        return
+    with transaction.atomic():
+        payment = Payment.objects.select_for_update().select_related("order__listing", "order__seller").filter(pk=payment_id).first()
+        if not payment or payment.status != Payment.Status.SUCCEEDED or payment.provider != "intasend" or not payment.order_id:
+            return
+        if payment.seller_payout_status in ("PENDING", "PAID", "FAILED"):
+            return
+        phone = payment.order.listing.payout_phone
+        if not phone:
+            payment.seller_payout_status = "FAILED"
+            payment.seller_payout_failure_reason = "seller_payout_number_missing"
+            payment.save(update_fields=["seller_payout_status", "seller_payout_failure_reason", "updated_at"])
+            return
+        provider = enabled_providers().get("intasend")
+        if not provider:
+            return
+        try:
+            collection = provider.verify(payment)
+        except ProviderError:
+            return
+        if not collection or collection.get("status") != "succeeded" or collection.get("clearing_status") != "AVAILABLE":
+            # Collections can be confirmed before the wallet balance is available for disbursement.
+            return
+        try:
+            result = provider.send_seller_payout(payment, phone)
+        except ProviderError as exc:
+            payment.seller_payout_status = "FAILED"
+            payment.seller_payout_failure_reason = str(exc)[:300]
+            payment.save(update_fields=["seller_payout_status", "seller_payout_failure_reason", "updated_at"])
+            return
+        payment.seller_payout_tracking_id = result["tracking_id"]
+        payment.seller_payout_status = "PENDING"
+        payment.seller_payout_failure_reason = ""
+        payment.save(update_fields=["seller_payout_tracking_id", "seller_payout_status", "seller_payout_failure_reason", "updated_at"])
+
+
+def reconcile_seller_payouts() -> int:
+    """Start queued payouts and poll IntaSend until the seller payout has a final result."""
+    if not settings.INTASEND_AUTO_PAYOUTS:
+        return 0
+    n = 0
+    qs = Payment.objects.filter(provider="intasend", purpose=Payment.Purpose.MARKETPLACE_ORDER,
+                                status=Payment.Status.SUCCEEDED).exclude(seller_payout_status__in=("PAID", "FAILED"))
+    for payment in qs.select_related("order__listing")[:100]:
+        if not payment.seller_payout_tracking_id:
+            initiate_seller_payout(payment.pk)
+            n += 1
+            continue
+        provider = enabled_providers().get("intasend")
+        if not provider:
+            continue
+        try:
+            result = provider.verify_seller_payout(payment.seller_payout_tracking_id)
+        except ProviderError:
+            continue
+        if not result or result["status"] == "pending":
+            continue
+        Payment.objects.filter(pk=payment.pk, seller_payout_status="PENDING").update(
+            seller_payout_status="PAID" if result["status"] == "succeeded" else "FAILED",
+            seller_payout_receipt=result.get("receipt", "")[:80],
+            seller_payout_failure_reason="" if result["status"] == "succeeded" else result.get("reason", "payout_failed")[:300],
+        )
+        n += 1
+    return n
 
 
 @transaction.atomic
@@ -151,7 +228,8 @@ def reconcile_pending(older_than_minutes=3) -> int:
             continue
         if res:
             apply_provider_event(p.provider, {"event_key": f"reconcile:{p.provider_reference}:{res['status']}", "reference": p.provider_reference,
-                                              "status": res["status"], "amount": None, "reason": res.get("reason", ""), "raw": res})
+                                              "status": res["status"], "amount": res.get("amount"), "receipt": res.get("receipt", ""),
+                                              "reason": res.get("reason", ""), "raw": res})
             n += 1
         elif p.created_at < timezone.now() - timedelta(hours=1):
             p.status, p.failure_reason = Payment.Status.FAILED, "timed_out"

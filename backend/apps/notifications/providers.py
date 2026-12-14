@@ -3,6 +3,7 @@ transactional API (SendGrid, SES, Postmark, Mailgun...) means writing one class 
 EMAIL_PROVIDER setting - nothing in authentication has to change."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from email.mime.image import MIMEImage
 from pathlib import Path
@@ -40,10 +41,14 @@ class DjangoMailProvider(BaseEmailProvider):
 
     def send(self, message: OutgoingEmail) -> None:
         if settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
-            # Development: Django's console backend would dump the whole HTML email and the base64 logo (~1,600 lines),
-            # pushing the code far out of sight. Print a short banner with the plain-text body instead.
+            # Keep development OTPs easy to find in the visible runserver window without dumping the
+            # full HTML email and inline logo. Production SMTP/Resend never enters this branch.
+            code = re.search(r"(?<!\d)\d{6}(?!\d)", message.text)
             bar = "=" * 64
-            print(f"\n{bar}\n DEV EMAIL (not really sent)  To: {message.to}\n Subject: {message.subject}\n{bar}\n{message.text.strip()}\n{bar}\n", flush=True)
+            if code:
+                print(f"\n{bar}\n DEV EMAIL CODE (not sent)\n To: {message.to}\n Subject: {message.subject}\n Code: {code.group(0)}\n{bar}\n", flush=True)
+            else:
+                print(f"\n{bar}\n DEV EMAIL (not really sent)  To: {message.to}\n Subject: {message.subject}\n{bar}\n{message.text.strip()}\n{bar}\n", flush=True)
             return
         mail = EmailMultiAlternatives(
             subject=message.subject,

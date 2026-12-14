@@ -34,6 +34,8 @@ class Listing(models.Model):
     condition = models.CharField(max_length=10)
     country = models.CharField(max_length=2)
     city = models.CharField(max_length=80, blank=True)
+    # Private payout destination; never included in public listing responses.
+    payout_phone = models.CharField(max_length=12, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True)
     suspended_reason = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

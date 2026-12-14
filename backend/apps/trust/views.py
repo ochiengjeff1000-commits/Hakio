@@ -268,7 +268,7 @@ class StaffCasesView(APIView):
         if not p or len(reason) < 5:
             raise ApiError("validation_error", "A valid HAKIO ID and a reason are required.", 400)
         case = svc.open_case(p, request.user, reason)
-        ProductFlag.objects.filter(product=p, status="OPEN").update(status="ACTIONED", reviewed_by=request.user)
+        ProductFlag.objects.filter(product=p, status="OPEN").update(status="ACTIONED", reviewed_by=request.user, review_note="Investigation opened")
         return Response({"id": str(case.id)}, status=201)
 
 

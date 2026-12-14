@@ -5,6 +5,8 @@ from . import views as v
 urlpatterns = [
     path("ai/status/", v.StatusView.as_view()),
     path("ai/listing-draft/", v.ListingDraftView.as_view()),
+    path("ai/spec-suggestions/", v.SpecSuggestionsView.as_view()),
+    path("ai/account-summary/", v.AccountSummaryView.as_view()),
     path("ai/search-parse/", v.SearchParseView.as_view()),
     path("ai/passport-explain/", v.PassportExplainView.as_view()),
     path("ai/support/", v.SupportView.as_view()),

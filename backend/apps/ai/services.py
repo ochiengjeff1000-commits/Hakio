@@ -120,6 +120,86 @@ def listing_draft(user, product):
     return {"title": title, "description": desc, "note": "AI-generated draft. Check every detail before publishing."}
 
 
+def suggest_product_specs(user, product):
+    """Return unpersisted, reviewable suggestions for supported listing specification fields."""
+    from apps.marketplace.views import LAPTOP_SPEC_FIELDS, PHONE_SPEC_FIELDS
+    from apps.products.services import core
+
+    allowed = PHONE_SPEC_FIELDS if product.model.category == "SMARTPHONE" else LAPTOP_SPEC_FIELDS
+    info = core(product)
+    private_or_subjective = {"warranty", "warranty_remaining", "battery_health", "box_included", "charger_included",
+                             "accessories", "proof_of_purchase", "known_faults", "repairs"}
+    facts = {
+        "category": product.model.category,
+        "brand": info["brand"],
+        "model": info["model"],
+        "seller_entered_specs": {key: value for key, value in (product.attributes or {}).items()
+                                  if key in allowed and key not in private_or_subjective},
+    }
+    system = (
+        "Suggest useful technical specifications for this exact laptop or smartphone model for a seller to review. "
+        "Return JSON with one object named suggestions; keys must come from the supplied allowed_fields list, and values must be short strings. "
+        "Only include specifications you are reasonably confident are correct for the exact model. Omit variant-dependent or uncertain details. "
+        "Never suggest condition, battery health, warranty, accessories, faults, repairs, identifiers, authenticity, verification, or ownership. "
+        "Do not repeat fields already present in seller_entered_specs. These are unverified suggestions for human review, not facts."
+    )
+    facts["allowed_fields"] = sorted(allowed)
+    result = ask_json("spec_suggestions", user, product.hakio_id, system, json.dumps(facts), ["suggestions"], max_tokens=500)
+    raw = result.get("suggestions")
+    if not isinstance(raw, dict):
+        raise ApiError("ai_unavailable", "AI returned an invalid specification suggestion. Try again.", 502)
+    known = product.attributes or {}
+    suggestions = {}
+    for key, value in raw.items():
+        if key not in allowed or key in known or isinstance(value, (dict, list, bool)) or value in (None, ""):
+            continue
+        text = str(value).strip()
+        if text and len(text) <= 160:
+            suggestions[key] = text
+    return {"suggestions": suggestions, "note": "AI suggestions can be wrong. Check each detail against the exact device and variant before using it."}
+
+
+def account_summary(user):
+    """Summarize only the signed-in user's real open marketplace work; actions stay deterministic."""
+    from django.db.models import Q
+    from apps.marketplace.models import Offer, Order
+
+    orders = Order.objects.filter(Q(buyer=user) | Q(seller=user), status__in=(
+        Order.Status.AWAITING_PAYMENT, Order.Status.PAYMENT_CONFIRMED, Order.Status.HANDED_OVER, Order.Status.DISPUTED,
+    ))
+    counts = {
+        "buyer_payment": orders.filter(buyer=user, status=Order.Status.AWAITING_PAYMENT).count(),
+        "buyer_collection": orders.filter(buyer=user, status=Order.Status.PAYMENT_CONFIRMED).count(),
+        "buyer_receipt": orders.filter(buyer=user, status=Order.Status.HANDED_OVER).count(),
+        "seller_payment": orders.filter(seller=user, status=Order.Status.AWAITING_PAYMENT, payment_mode="DIRECT").count(),
+        "seller_handover": orders.filter(seller=user, status=Order.Status.PAYMENT_CONFIRMED).count(),
+        "disputes": orders.filter(status=Order.Status.DISPUTED).count(),
+        "incoming_offers": Offer.objects.filter(listing__seller=user, status=Offer.Status.PENDING).count(),
+        "outgoing_offers": Offer.objects.filter(buyer=user, status=Offer.Status.PENDING).count(),
+    }
+    action_order = ("buyer_payment", "buyer_collection", "buyer_receipt", "seller_payment", "seller_handover", "incoming_offers", "disputes")
+    actions = [{"kind": kind, "count": counts[kind]} for kind in action_order if counts[kind]]
+    facts = {"action_counts": {item["kind"]: item["count"] for item in actions},
+             "waiting_for_other_people": counts["outgoing_offers"]}
+    fallback = (f"You have {sum(item['count'] for item in actions)} marketplace item(s) to check."
+                if actions else "You have no marketplace orders or offers that need your attention right now.")
+    summary = fallback
+    if configured():
+        try:
+            language = getattr(getattr(user, "profile", None), "preferred_language", "en") or "en"
+            result = ask_json(
+                "account_summary", user, "marketplace",
+                f"Write one short, friendly account activity summary in language code {language}, using only the supplied counts. Do not invent deadlines, payment states, names, or advice. If there are no action items, say so. Keep it under 45 words.",
+                json.dumps(facts), ["summary"], max_tokens=100,
+            )
+            if isinstance(result["summary"], str) and result["summary"].strip():
+                summary = result["summary"].strip()[:400]
+        except ApiError:
+            pass  # The database-backed action list remains available when the AI service is down.
+    return {"summary": summary, "ai_generated": summary != fallback, "actions": actions,
+            "waiting_for_other_people": counts["outgoing_offers"]}
+
+
 SEARCH_CATEGORIES = {"LAPTOP", "SMARTPHONE"}
 SEARCH_CONDITIONS = {"NEW", "LIKE_NEW", "GOOD", "FAIR", "POOR"}
 SEARCH_SORTS = {"price_asc", "price_desc"}
@@ -176,8 +256,22 @@ def passport_explain(user, product, language: str):
 
 
 def _kb_chunks():
+    """Load the maintained help articles and user-relevant product guides."""
     text = (Path(__file__).parent / "support_kb.md").read_text(encoding="utf-8")
-    return [c.strip() for c in re.split(r"\n(?=# )", text) if c.strip()]
+    return [c.strip() for c in re.split(r"\n(?=#{1,3} )", text) if c.strip()]
+
+
+_SUPPORT_STOP_WORDS = {
+    "the", "and", "for", "how", "what", "where", "when", "why", "can", "could", "would", "should",
+    "does", "did", "are", "is", "was", "were", "will", "with", "from", "into", "about", "have",
+    "has", "had", "this", "that", "these", "those", "you", "your", "my", "our", "please", "want",
+    "need", "tell", "explain", "help", "get", "use", "using", "hakio", "system",
+}
+
+
+def _support_terms(text: str) -> set[str]:
+    terms = set(re.findall(r"[a-z0-9]{2,}", text.lower())) - _SUPPORT_STOP_WORDS
+    return {term[:-1] if len(term) > 4 and term.endswith("s") else term for term in terms}
 
 
 def _support_user_context(user, question: str) -> list[str]:
@@ -233,9 +327,16 @@ def _support_public_product_context(question: str) -> tuple[list[str], list[str]
 
 def support_answer(user, question: str, language: str):
     q = redact(question, 500)
-    words = {w for w in re.findall(r"[a-z0-9]{3,}", q.lower())}
-    scored = sorted(((len(words & set(re.findall(r"[a-z0-9]{3,}", c.lower()))), c) for c in _kb_chunks()), key=lambda x: -x[0])
-    articles = [c for score, c in scored[:5] if score > 0]
+    words = _support_terms(q)
+    scored = []
+    for chunk in _kb_chunks():
+        terms = _support_terms(chunk)
+        overlap = words & terms
+        if overlap:
+            score = len(overlap) / max(1, len(words)) + 0.15 * len(overlap) / max(1, len(terms))
+            scored.append((score, chunk))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    articles = [chunk for _, chunk in scored[:6]]
     live_context, live_sources = _support_public_product_context(q)
     user_context = _support_user_context(user, q)
     context = articles + live_context + user_context
@@ -249,6 +350,7 @@ def support_answer(user, question: str, language: str):
               "The current user's role grants do not authorize disclosure of other users' data. Explain that registration/claimed ownership is not proof; "
               "never infer authenticity from identity or ownership; never guarantee a product is safe. Do not provide legal, financial or safety guarantees. "
               "If asked to change data or perform an operation, explain the relevant HAKIO page/workflow and that the user must complete it there. "
+              "Answer the full question when context supports it. For multi-part questions, cover each supported part and identify any missing detail. "
               'Return JSON {"answer": string, "answered": boolean, "used_context": [string]}.')
     payload = "ARTICLES: HAKIO PLATFORM CONTEXT\n" + "\n\n".join(context) + "\n\nUSER QUESTION:\n" + q
     data = ask_json("support", user, "", system, payload, ["answer"], max_tokens=700)
@@ -272,8 +374,11 @@ def case_summary(user, kind: str, obj):
         product, body = obj.product, {"identifier_kind": obj.identifier_kind, "claimant_note": redact(obj.claim_note, 500), "claimant_evidence_files": obj.evidence.count(),
                                       "holder_registered": str(current_ownership(obj.product).started_at.date()) if current_ownership(obj.product) else None,
                                       "holder_evidence": [{"kind": e.kind, "status": e.status} for e in obj.product.evidence.all()]}
+    elif kind == "flag":
+        product, body = obj.product, {"third_party_concern": redact(obj.reason, 900), "submitted_at": str(obj.created_at.date()),
+                                      "review_status": obj.status}
     else:
-        raise ApiError("validation_error", "kind must be report or conflict.", 400)
+        raise ApiError("validation_error", "kind must be report, conflict or flag.", 400)
     facts = {"case": body, "product": {"category": core(product)["category"], "statuses": core(product)["statuses"],
                                        "history": [e.summary for e in product.events.exclude(visibility="STAFF")[:12]], "ownership_changes": product.ownerships.count() - 1}}
     system = ("You help a HAKIO reviewer by summarising a case. You are not the decision maker. Summarise neutrally, list factual inconsistencies or gaps you can see in the data given, "

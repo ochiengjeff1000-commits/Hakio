@@ -44,6 +44,9 @@ def listing_blockers(product, user) -> list[str]:
         reasons.append("no_seller_profile")
     if not can_manage_product(user, product):
         reasons.append("not_current_owner")
+    cur = current_ownership(product)
+    if settings.MARKETPLACE_REQUIRE_VERIFIED_OWNERSHIP and (not cur or cur.status != "VERIFIED"):
+        reasons.append("ownership_not_verified")
     if product.security_status in BLOCKING_STATUSES:
         reasons.append(f"security_status_{product.security_status.lower()}")
     if product.conflicts.filter(status="OPEN").exists():
@@ -70,7 +73,7 @@ def create_listing(user, product, data) -> Listing:
     cur = current_ownership(product)
     return Listing.objects.create(product=product, seller=user, title=data["title"], description=data["description"], price=data["price"],
                                   currency=data["currency"], condition=data.get("condition") or product.condition, country=data["country"],
-                                  city=data.get("city", ""))
+                                  city=data.get("city", ""), payout_phone=data.get("payout_phone", ""))
 
 
 @transaction.atomic
@@ -150,6 +153,10 @@ def _live(listing):
         raise ApiError("listing_unavailable", "This listing isn't available.", 409)
     if listing.product.security_status in BLOCKING_STATUSES:
         raise ApiError("listing_unavailable", "This listing isn't available.", 409)
+    if settings.MARKETPLACE_REQUIRE_VERIFIED_OWNERSHIP:
+        cur = current_ownership(listing.product)
+        if not cur or cur.status != "VERIFIED":
+            raise ApiError("listing_unavailable", "The seller's ownership evidence must be verified before this product can be sold.", 409)
 
 
 @transaction.atomic
@@ -168,12 +175,15 @@ def make_offer(listing, buyer, amount, message=""):
     return offer
 
 
-def upfront_available(currency: str) -> bool:
-    """Paying through HAKIO (M-Pesa STK push) needs the server switch on and a configured provider that takes this currency."""
-    if not settings.MARKETPLACE_ONPLATFORM_PAYMENTS:
+def upfront_available(currency: str, payout_phone: str = "", amount=None) -> bool:
+    """IntaSend must be able to collect and automatically disburse this eligible order."""
+    if not settings.MARKETPLACE_ONPLATFORM_PAYMENTS or not settings.INTASEND_AUTO_PAYOUTS or not payout_phone:
         return False
+    if amount is not None and Decimal(amount) < Decimal("10"):
+        return False  # IntaSend MPESA-B2C minimum payout is KES 10.
     from apps.payments.providers import enabled_providers
-    return any(currency in p.currencies for p in enabled_providers().values())
+    provider = enabled_providers().get("intasend")
+    return bool(provider and currency in provider.currencies)
 
 
 @transaction.atomic
@@ -188,7 +198,7 @@ def set_payment_method(order_id, user, method: str):
     if method == "DELIVERY":
         o.payment_mode = Order.Mode.DIRECT
     elif method == "UPFRONT":
-        if not upfront_available(o.currency):
+        if not upfront_available(o.currency, o.listing.payout_phone, o.price):
             raise ApiError("onplatform_payments_disabled", "Paying now isn't available for this order. Pay the seller on delivery.", 403)
         o.payment_mode = Order.Mode.PLATFORM
     else:
@@ -202,7 +212,7 @@ def set_payment_method(order_id, user, method: str):
 def _create_order(listing, buyer, price) -> Order:
     listing.status = L.RESERVED
     listing.save(update_fields=["status", "updated_at"])
-    mode = Order.Mode.PLATFORM if upfront_available(listing.currency) else Order.Mode.DIRECT
+    mode = Order.Mode.PLATFORM if upfront_available(listing.currency, listing.payout_phone, price) else Order.Mode.DIRECT
     try:
         order = Order.objects.create(listing=listing, product=listing.product, buyer=buyer, seller=listing.seller, price=price,
                                      currency=listing.currency, payment_mode=mode)

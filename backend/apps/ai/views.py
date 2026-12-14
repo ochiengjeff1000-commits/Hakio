@@ -47,6 +47,26 @@ class ListingDraftView(APIView):
         return Response(svc.listing_draft(request.user, p))
 
 
+class SpecSuggestionsView(APIView):
+    throttle_scope = "ai_user"
+    permission_classes = [IsActiveAccount]
+
+    @extend_schema(request=dict, responses=dict)
+    def post(self, request):
+        from apps.products.views import get_product
+        product = get_product(request.user, request.data.get("product_id"), manage=True)
+        svc.require_configured()
+        return Response(svc.suggest_product_specs(request.user, product))
+
+
+class AccountSummaryView(APIView):
+    permission_classes = [IsActiveAccount]
+
+    @extend_schema(responses=dict)
+    def get(self, request):
+        return Response(svc.account_summary(request.user))
+
+
 class SearchParseView(_Open):
     throttle_scope = "ai_public"
 
@@ -91,9 +111,10 @@ class StaffCaseSummaryView(APIView):
 
     @extend_schema(request=dict, responses=dict)
     def post(self, request):
-        from apps.trust.models import IdentityConflict, SecurityReport
+        from apps.trust.models import IdentityConflict, ProductFlag, SecurityReport
         kind = request.data.get("kind")
-        perm, model = {"report": ("trust.review_reports", SecurityReport), "conflict": ("trust.resolve_conflicts", IdentityConflict)}.get(kind, (None, None))
+        perm, model = {"report": ("trust.review_reports", SecurityReport), "conflict": ("trust.resolve_conflicts", IdentityConflict),
+                       "flag": ("trust.review_reports", ProductFlag)}.get(kind, (None, None))
         if not perm:
             raise ApiError("validation_error", "kind must be report or conflict.", 400)
         if not has_platform_permission(request.user, perm):

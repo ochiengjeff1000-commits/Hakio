@@ -69,6 +69,10 @@ class Payment(models.Model):
     provider_reference = models.CharField(max_length=120, blank=True, db_index=True)  # CheckoutRequestID / Stripe session id
     provider_receipt = models.CharField(max_length=80, blank=True)  # M-Pesa receipt / Stripe payment intent
     phone_last4 = models.CharField(max_length=4, blank=True)
+    seller_payout_status = models.CharField(max_length=12, blank=True)  # QUEUED | PENDING | PAID | FAILED
+    seller_payout_tracking_id = models.CharField(max_length=120, blank=True)
+    seller_payout_receipt = models.CharField(max_length=80, blank=True)
+    seller_payout_failure_reason = models.CharField(max_length=300, blank=True)
     failure_reason = models.CharField(max_length=300, blank=True)
     subscription = models.ForeignKey(Subscription, null=True, blank=True, on_delete=models.PROTECT, related_name="payments")
     order = models.ForeignKey("marketplace.Order", null=True, blank=True, on_delete=models.PROTECT, related_name="payments")

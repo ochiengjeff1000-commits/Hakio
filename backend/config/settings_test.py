@@ -24,3 +24,4 @@ PAYMENT_PROVIDER_CLASSES = ["tests.fake_provider.FakeProvider"]  # TEST ONLY: si
 ENABLE_TEST_PAYMENT_WEBHOOK = True
 AI_CLIENT_CLASS = "tests.fake_ai.FakeAI"  # TEST ONLY: canned answers, no network
 AI_ALLOW_EVIDENCE_PROCESSING = True
+MARKETPLACE_REQUIRE_VERIFIED_OWNERSHIP = False

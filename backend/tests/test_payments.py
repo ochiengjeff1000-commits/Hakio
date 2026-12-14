@@ -366,3 +366,31 @@ def test_reconcile_picks_up_lost_callbacks(mpesa, plan):
 def test_reconcile_command_runs(mpesa):
     from django.core.management import call_command
     call_command("reconcile_payments")
+
+
+def test_buyer_can_choose_pay_on_delivery_or_pay_now_and_a_paid_order_cannot_be_cancelled(two_users, settings):
+    settings.MARKETPLACE_ONPLATFORM_PAYMENTS = True
+    (_, _, ca), (_, _, cb) = two_users
+    p, l = live_listing(ca)
+    o = cb.post(f"{BASE}/marketplace/listings/{l['id']}/buy/").json()
+    assert o["payment_mode"] == "PLATFORM" and o["upfront_available"] is True
+    # choose pay on delivery: the seller (not a provider) confirms payment
+    assert cb.post(f"{BASE}/marketplace/orders/{o['id']}/payment-method/", {"method": "DELIVERY"}, format="json").json()["payment_mode"] == "DIRECT"
+    assert ca.post(f"{BASE}/marketplace/orders/{o['id']}/payment-method/", {"method": "UPFRONT"}, format="json").status_code == 403  # only the buyer chooses
+    # change mind: pay now
+    assert cb.post(f"{BASE}/marketplace/orders/{o['id']}/payment-method/", {"method": "UPFRONT"}, format="json").json()["payment_mode"] == "PLATFORM"
+    assert cb.post(f"{BASE}/payments/orders/{o['id']}/pay/", {"provider": "fake"}, format="json").status_code == 201
+    # once a payment exists the method is locked
+    assert cb.post(f"{BASE}/marketplace/orders/{o['id']}/payment-method/", {"method": "DELIVERY"}, format="json").status_code == 409
+    webhook(Payment.objects.get().provider_reference, amount="85000.00")
+    detail = [x for x in cb.get(f"{BASE}/marketplace/orders/").json() if x["id"] == o["id"]][0]
+    assert detail["status"] == "PAYMENT_CONFIRMED" and detail["payment"]["status"] == "SUCCEEDED"
+    assert cb.post(f"{BASE}/marketplace/orders/{o['id']}/cancel/").status_code == 409  # paid: needs a dispute/refund, not a silent cancel
+
+
+def test_pay_now_is_not_offered_when_switched_off(two_users):
+    (_, _, ca), (_, _, cb) = two_users
+    p, l = live_listing(ca)
+    o = cb.post(f"{BASE}/marketplace/listings/{l['id']}/buy/").json()
+    assert o["upfront_available"] is False
+    assert cb.post(f"{BASE}/marketplace/orders/{o['id']}/payment-method/", {"method": "UPFRONT"}, format="json").status_code == 403

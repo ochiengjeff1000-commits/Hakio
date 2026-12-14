@@ -6,16 +6,31 @@
   `MARKETPLACE_ONPLATFORM_PAYMENTS=False` (default) makes every order `DIRECT`, and `POST /payments/orders/<id>/pay/` answers 403.
 * **A payment confirmation never proves handover.** Even with on-platform payments on, a verified callback only moves an order to
   PAYMENT_CONFIRMED. Ownership still needs seller handover + buyer receipt.
-* **On-platform marketplace payments are off because they would mean HAKIO receives buyers' money.** Before enabling them you need the
-  appropriate arrangement (in Kenya: CBK authorisation under the National Payment System Act, or a licensed partner that does escrow/split
-  settlement), a seller payout process, and a refund/chargeback policy. The switch exists so the code path is tested, not to bypass that.
-  HAKIO has **no payout code**: funds would land in your shortcode/Stripe balance and need paying out by a process you build.
+* **On-platform marketplace payments are off by default.** Before enabling them you need the appropriate licensed payment arrangement or partner,
+  and a refund/chargeback policy. IntaSend collects the buyer's STK payment into its wallet, then a separate MPESA-B2C payout sends the order amount
+  to the seller's private payout number after the collection becomes available. Seller payouts happen before handover in this flow; keep that timing
+  in mind when defining dispute and refund policy.
 * **Money-taking features you can use today (with credentials):** organization subscriptions paid to *your own* M-Pesa shortcode or
   Stripe account for *your own* services.
 * **Nothing is simulated.** If no provider is configured, `/payments/providers/` says so, the Billing page says so, and subscribing
   returns 503 `provider_not_configured`. A payment becomes SUCCEEDED only from an authenticated provider confirmation with a matching amount.
   (`tests/fake_provider.py` is a test-only provider enabled solely by `config/settings_test.py`.)
 * **HAKIO ships no prices.** Staff create plans (Staff console > Payments & plans, or `POST /payments/plans/`).
+
+## IntaSend marketplace collection and seller payout
+The listing form has a private M-Pesa payout number. It is stored on the seller's listing and is omitted from public listing responses. The buyer's
+M-Pesa phone is used for an IntaSend STK Push collection. HAKIO waits for IntaSend to confirm the amount and for the wallet clearing status to become
+`AVAILABLE`, then requests an automatic `MPESA-B2C` payout to the number saved on that listing. Payouts are reconciled by `python manage.py process_orders`;
+the seller can see whether their payout is processing, paid or failed on the order.
+
+To configure it, set `INTASEND_SECRET_KEY` to a server-side secret and set `INTASEND_AUTO_PAYOUTS=True`. Also set
+`MARKETPLACE_ONPLATFORM_PAYMENTS=True`. Start with IntaSend's `_test_` key and test payout number. The account's KES wallet must support disbursements
+(`can_disburse`), and IntaSend requires at least KES 10 per MPESA-B2C payout. Automatic payouts use `requires_approval: NO`; they debit the IntaSend
+wallet, including provider charges. Top up and reconcile that wallet. The secret key must never be placed in frontend code or committed. Use a fresh
+rotated key; keys pasted into chat are exposed.
+
+This flow is not yet verified against IntaSend's live service. Test collection, clearing, payout success, payout failure, insufficient balance, and
+reconciliation with sandbox keys before enabling live transactions.
 
 ## M-Pesa (Safaricom Daraja STK Push), what you must do
 1. Register at developer.safaricom.co.ke, create an app, get **Consumer Key/Secret**; test in the **sandbox** (shortcode 174379 and the

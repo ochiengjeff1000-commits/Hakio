@@ -25,7 +25,7 @@ function PayPanel({ o, reload }: { o: OrderT; reload: () => void }) {
   const pay = async () => {
     setBusy(true); setMsg(null);
     try {
-      const r = await request<{ message?: string }>(`/payments/orders/${o.id}/pay/`, { method: "POST", body: { provider: "mpesa", phone, return_url: window.location.origin }, headers: { "Idempotency-Key": key } });
+      const r = await request<{ message?: string }>(`/payments/orders/${o.id}/pay/`, { method: "POST", body: { provider: "intasend", phone, return_url: window.location.origin }, headers: { "Idempotency-Key": key } });
       setMsg({ kind: "info", text: r.message || t("Check your phone and enter your M-Pesa PIN to approve the payment.") });
       reload();
     } catch (x) { setMsg({ kind: "error", text: errMsg(x) }); } finally { setBusy(false); }
@@ -36,7 +36,7 @@ function PayPanel({ o, reload }: { o: OrderT; reload: () => void }) {
       <p className="text-sm font-semibold text-navy-900">{t("How would you like to pay?")}</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <button type="button" disabled={waiting} className={opt(!upfront)} aria-pressed={!upfront} onClick={() => choose("DELIVERY")}><span className="block font-bold text-navy-900">{t("Pay on delivery")}</span><span className="mt-0.5 block text-xs text-muted">{t("Pay the seller when you meet and receive the device. The seller confirms they were paid.")}</span></button>
-        {o.upfront_available && <button type="button" disabled={waiting} className={opt(upfront)} aria-pressed={upfront} onClick={() => choose("UPFRONT")}><span className="block font-bold text-navy-900">{t("Pay now with M-Pesa")}</span><span className="mt-0.5 block text-xs text-muted">{t("Pay {amount} now. You get a prompt on your phone. Ownership still moves only after you confirm you have the device.", { amount: money(o.price, o.currency) })}</span></button>}
+        {o.upfront_available && <button type="button" disabled={waiting} className={opt(upfront)} aria-pressed={upfront} onClick={() => choose("UPFRONT")}><span className="block font-bold text-navy-900">{t("Pay now with M-Pesa")}</span><span className="mt-0.5 block text-xs text-muted">{t("Pay {amount} now. You get a prompt on your phone. The seller is paid to their saved M-Pesa number.", { amount: money(o.price, o.currency) })}</span></button>}
       </div>
       {upfront && !waiting && (
         <div className="flex flex-wrap items-end gap-2">
@@ -60,13 +60,14 @@ function OrderCard({ o, reload }: { o: OrderT; reload: () => void }) { const t =
   const buyer = o.role === "buyer";
   const next: Record<string, string> = buyer
     ? { AWAITING_PAYMENT: tr("Choose how to pay below. Nothing moves until you confirm you have the device."), PAYMENT_CONFIRMED: tr("Payment is confirmed. Arrange to collect the device."), HANDED_OVER: tr("The seller says they've handed it over. Check the device matches its HAKIO passport (HAKIO ID and last digits of the serial/IMEI), then confirm.") }
-    : { AWAITING_PAYMENT: o.payment_mode === "PLATFORM" ? tr("The buyer is paying now with M-Pesa. You'll be told when it's confirmed.") : tr("The buyer will pay you on delivery. Once you've received the payment, confirm it here."), PAYMENT_CONFIRMED: tr("Hand the device over, then report handover."), HANDED_OVER: tr("Waiting for the buyer to confirm they received it.") };
+    : { AWAITING_PAYMENT: o.payment_mode === "PLATFORM" ? tr("The buyer is paying now with M-Pesa. Your payout will be sent to the number saved on this listing.") : tr("The buyer will pay you on delivery. Once you've received the payment, confirm it here."), PAYMENT_CONFIRMED: tr("Hand the device over, then report handover."), HANDED_OVER: tr("Waiting for the buyer to confirm they received it.") };
   return (
     <li className="rounded-xl border border-line bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2"><div><Link to={`/marketplace/${o.listing_id}`} className="font-bold text-navy-900 hover:underline">{o.title}</Link><p className="text-sm text-muted">{money(o.price, o.currency)} {t("· you are the")} {o.role} · {buyer ? `seller @${o.seller}` : `buyer @${o.buyer}`}</p><p className="font-mono text-xs text-muted">{o.hakio_id} · {o.serial_hint.map((s) => `${s.kind} ${s.masked}`).join(" · ")}</p></div>
         <StatusBadge status={o.status === "COMPLETED" ? "VERIFIED" : o.status === "CANCELLED" ? "REJECTED" : o.status === "DISPUTED" ? "UNDER_REVIEW" : "PENDING"} /></div>
       <p className="mt-1 text-xs font-semibold text-navy-900">{labelOf(o.status)}{o.status === "CANCELLED" && o.cancel_reason ? ` (${o.cancel_reason.replace(/_/g, " ")})` : ""}</p>
       {next[o.status] && <p className="mt-2 text-sm text-muted">{next[o.status]}</p>}
+      {!buyer && o.payment?.status === "SUCCEEDED" && o.payment.seller_payout_status && <div className="mt-2"><Alert kind={o.payment.seller_payout_status === "PAID" ? "success" : o.payment.seller_payout_status === "FAILED" ? "error" : "info"}>{o.payment.seller_payout_status === "PAID" ? t("Your M-Pesa payout was sent.") : o.payment.seller_payout_status === "FAILED" ? t("Your M-Pesa payout needs support review.") : t("Your M-Pesa payout is processing.")}</Alert></div>}
       {buyer && o.status === "AWAITING_PAYMENT" && <PayPanel o={o} reload={reload} />}
       {msg && <div className="mt-2"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
       <div className="mt-3 flex flex-wrap gap-2">

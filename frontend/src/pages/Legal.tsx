@@ -186,7 +186,7 @@ const privacySections: LegalSection[] = [
   {
     heading: "6. When we share personal data",
     paragraphs: [
-      "We do not sell your personal data. We may share relevant information with service providers that support hosting, database operations, email delivery, security, analytics, customer support, and other platform functions. They may process information only as needed to provide services to us and subject to appropriate safeguards.",
+      "We do not sell your personal data. We may share relevant information with service providers that support hosting, database operations, email delivery, security, analytics, customer support, and other platform functions. When authorised staff use AI-assisted evidence review, submitted purchase or ownership documents may be processed by an AI service provider to extract visible identifiers and document details. This is only a review aid; HAKIO staff make verification decisions. Providers may process information only as needed to provide services to us and subject to appropriate safeguards.",
       "Where you use a product, transfer, or listing feature, information you submit may be shown to other users to the extent necessary for that feature. Consider carefully what you choose to make visible.",
       "We may disclose information to regulators, law-enforcement agencies, courts, or other parties where required by law or where reasonably necessary to protect rights, safety, property, users, or the platform. We may also disclose information in connection with a business restructuring or transfer, subject to applicable law and appropriate safeguards."
     ]
